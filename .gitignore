@@ -1,0 +1,14 @@
+# secrets and data - never commit
+.deploy.env
+*.dump
+*.sqlite3
+# environments and build output
+.venv/
+node_modules/
+.next/
+__pycache__/
+*.pyc
+build/
+staticfiles/
+# Office lock files
+~$*
