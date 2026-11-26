@@ -30,7 +30,9 @@ BEGIN
   INSERT INTO dcab.hero_slides (media_id, alt_text, display_order, starts_at)
   VALUES (img1, 'Future', 2, now() + interval '1 day');
 
-  SELECT string_agg(alt_text, ',') INTO got FROM (SELECT alt_text FROM dcab.hero_slide_public_v) s;
+  -- only this test's slides (media keys c07/...); other slides may exist (DB-09 sample data)
+  SELECT string_agg(alt_text, ',') INTO got
+  FROM (SELECT alt_text FROM dcab.hero_slide_public_v WHERE media_storage_key LIKE 'c07/%') s;
   IF got IS DISTINCT FROM 'First,Second' THEN RAISE EXCEPTION 't07_hero_slides: public slides are %', got; END IF;
 END
 $$;

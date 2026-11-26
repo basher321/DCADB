@@ -6,6 +6,7 @@ arguments, and are never printed.
 
   dbtool.py migrate [--live] [--dry-run]   apply db/migrations/*.sql (default: staging)
   dbtool.py test <dir>                     run SQL tests in db/tests/<dir> (staging only)
+  dbtool.py seed-sample                    load db/seed/sample/*.sql into dcenter_staging only
 """
 import datetime
 import hashlib
@@ -152,8 +153,77 @@ def run_tests(rel):
     print(f"PASSED {rel}: {len(files)} of {len(files)}")
 
 
+SAMPLE_DB = "dcenter_staging"  # the only database sample data may ever go into
+SAMPLE_LEDGER = "dcab_meta.sample_loads"
+
+
+def total_rows(conn):
+    tables = [r[0] for r in conn.execute(
+        "select c.relname from pg_class c where c.relnamespace = 'dcab'::regnamespace and c.relkind = 'r'")]
+    q = " + ".join(f'(select count(*) from dcab."{t}")' for t in tables)
+    return conn.execute(f"select {q}").fetchone()[0]
+
+
+def seed_sample():
+    """Load db/seed/sample/*.sql (specs/db/09_seed_and_scale.md). INSERT-only files, staging only.
+    Exit 2: not the staging database. Exit 3: migrations pending, or every sample file already loaded.
+    A file that fails rolls back alone; already loaded files are recorded and skipped on the next run."""
+    if CONF["databases"]["staging"] != SAMPLE_DB or CONF["databases"]["live"] == SAMPLE_DB:
+        print(f"refused: staging database is not configured as {SAMPLE_DB}", file=sys.stderr)
+        sys.exit(2)
+    files = sorted((DB_DIR / "seed" / "sample").glob("[0-9][0-9]_*.sql"))
+    if not files:
+        sys.exit("no sample files in db/seed/sample")
+    with connect("migrator", "staging") as conn:
+        db = conn.execute("select current_database()").fetchone()[0]
+        if db != SAMPLE_DB:
+            print(f"refused: connected to {db}, sample data goes only into {SAMPLE_DB}", file=sys.stderr)
+            sys.exit(2)
+        done = ledger_rows(conn)
+        pending = [f.name for f in migrations() if f.name not in done]
+        if pending:
+            print(f"refused: migrations pending: {pending}", file=sys.stderr)
+            sys.exit(3)
+        conn.execute(f"""create table if not exists {SAMPLE_LEDGER} (
+            filename text primary key, checksum text not null, rows_added bigint not null,
+            seconds integer not null, loaded_at timestamptz not null default now())""")
+        conn.commit()
+        loaded = {r[0] for r in conn.execute(f"select filename from {SAMPLE_LEDGER}")}
+        if not loaded and conn.execute(
+                "select exists (select 1 from dcab.users where email like '%@example.test')").fetchone()[0]:
+            print("refused: sample users exist but no sample file is recorded", file=sys.stderr)
+            sys.exit(3)
+        todo = [f for f in files if f.name not in loaded]
+        conn.rollback()
+        if not todo:
+            print(f"sample data already loaded ({len(loaded)} files); nothing added")
+            sys.exit(3)
+        out = backup("staging")
+        print(f"backup written: {out}")
+        for f in todo:
+            t0 = datetime.datetime.now()
+            before = total_rows(conn)
+            try:
+                with conn.transaction():
+                    conn.execute("set local statement_timeout = '900s'")
+                    conn.execute("set local lock_timeout = '5s'")
+                    conn.execute(f.read_text(encoding="ascii"))
+                    added = total_rows(conn) - before
+                    secs = int((datetime.datetime.now() - t0).total_seconds())
+                    conn.execute(f"insert into {SAMPLE_LEDGER} (filename, checksum, rows_added, seconds) "
+                                 "values (%s, %s, %s, %s)", (f.name, sha256(f), added, secs))
+            except Exception as e:
+                sys.exit(f"FAILED {f.name}: {str(e).strip()}\nthis file rolled back; earlier files stay loaded")
+            conn.commit()
+            print(f"loaded {f.name}: +{added} rows in {secs}s")
+        print(f"sample data complete: {total_rows(conn)} rows in schema dcab")
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if a[:1] == ["seed-sample"]:
+        seed_sample()
+        sys.exit(0)
     if a[:1] == ["migrate"]:
         migrate("live" if "--live" in a else "staging", "--dry-run" in a)
     elif a[:1] == ["test"] and len(a) == 2:

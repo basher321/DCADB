@@ -4,6 +4,8 @@ BEGIN;
 DO $$
 DECLARE ok boolean;
 BEGIN
+  -- Set aside an existing active central committee (e.g. DB-09 sample data); ROLLBACK restores it.
+  UPDATE dcab.committees SET is_active = false WHERE kind = 'central' AND is_active;
   INSERT INTO dcab.committees (slug, name, kind) VALUES ('t03-central-a', 'Central Committee A', 'central');
   ok := false;
   BEGIN
