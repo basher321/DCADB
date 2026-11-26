@@ -7,10 +7,11 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .db import engine, get_db
+from .public import router as public_router
 
 app = FastAPI(
     title="DCAB API",
-    version="0.1.0",
+    version="0.2.0",
     docs_url="/docs" if os.environ.get("API_DOCS", "1") == "1" else None,
     redoc_url=None,
 )
@@ -32,3 +33,6 @@ def health(db: Session = Depends(get_db)):
         db.execute(text("select 1"))
         version = engine.dialect.name
     return {"status": "ok", "db": version}
+
+
+app.include_router(public_router)

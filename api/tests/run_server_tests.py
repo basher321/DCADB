@@ -1,0 +1,27 @@
+"""Run the API tests ON THE SERVER against dcenter_staging, as the app role.
+
+Started by tools/test_api.py through the cPanel Python app runner. Credentials come from
+~/.dcab_db.json (never printed). The live database is never used by tests.
+"""
+import json
+import os
+import pathlib
+import sys
+
+conf = json.loads(pathlib.Path(os.path.expanduser("~/.dcab_db.json")).read_text())
+os.environ.update({
+    "PG_DB": conf["databases"]["staging"],
+    "PG_USER": conf["roles"]["app"]["user"],
+    "PG_PASS": conf["roles"]["app"]["password"],
+    "PG_HOST": "localhost",
+})
+if os.environ["PG_DB"] == conf["databases"]["live"]:
+    sys.exit("refused: tests never run against the live database")
+
+API = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(API))
+os.chdir(API)
+
+import pytest  # noqa: E402
+
+sys.exit(pytest.main(["-q", "-p", "no:cacheprovider", "tests"] + sys.argv[1:]))
