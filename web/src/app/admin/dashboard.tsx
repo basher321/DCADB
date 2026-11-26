@@ -94,11 +94,17 @@ export function AdminDashboard() {
             <div className="card sm" key={m}>
               <b>{m}</b>
               <div className="chips">
-                {items.map((c) => (
-                  <ToastButton key={c} msg={`${c} opened`} className="chip">
-                    {c}
-                  </ToastButton>
-                ))}
+                {items.map((c) =>
+                  c === "Integrations" ? (
+                    <a key={c} href="/admin/settings" className="chip">
+                      {c}
+                    </a>
+                  ) : (
+                    <ToastButton key={c} msg={`${c} opened`} className="chip">
+                      {c}
+                    </ToastButton>
+                  ),
+                )}
               </div>
             </div>
           ))}
