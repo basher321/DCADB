@@ -141,7 +141,7 @@ def run_job(name: str, day: str | None) -> int:
 
     from .core.numbers import dhaka_today
     from .db import SessionLocal
-    from .services import membership_jobs
+    from .services import membership_jobs, payment_service
 
     try:
         today = date.fromisoformat(day) if day else dhaka_today()
@@ -154,6 +154,13 @@ def run_job(name: str, day: str | None) -> int:
         if not expected or current != expected:
             print("refused: the connected database is not DCAB_EXPECTED_DB", file=sys.stderr)
             return 3
+        if name == "cancel-stale-payments":
+            print(f"unfinished online payments cancelled in {current}: {payment_service.cancel_stale(db)}")
+            return 0
+        if name == "reconcile-payments":
+            c = payment_service.reconcile(db)
+            print(f"reconcile in {current}: posted {c['posted']}, still pending {c['pending']}, failed {c['failed']}")
+            return 0
         if name == "expire-members":
             count = membership_jobs.expire_members(db, today)
             label = "members expired"
@@ -174,11 +181,11 @@ def main(argv=None) -> int:
     p2 = sub.add_parser("promote-first-super-admin",
                         help="make an account registered on the website the first super admin")
     p2.add_argument("--email", required=True)
-    for job in ("expire-members", "queue-renewal-reminders"):
+    for job in ("expire-members", "queue-renewal-reminders", "cancel-stale-payments", "reconcile-payments"):
         pj = sub.add_parser(job, help=f"daily membership job: {job}")
         pj.add_argument("--date", help="YYYY-MM-DD (default: today in Asia/Dhaka)")
     args = parser.parse_args(argv)
-    if args.command in ("expire-members", "queue-renewal-reminders"):
+    if args.command in ("expire-members", "queue-renewal-reminders", "cancel-stale-payments", "reconcile-payments"):
         return run_job(args.command, args.date)
     if args.command == "create-super-admin":
         return create_super_admin(args.email, args.name)

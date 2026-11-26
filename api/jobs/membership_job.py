@@ -1,6 +1,7 @@
 """Run a BE-05 daily membership job through the cPanel runner (this host has no terminal).
 
-usage: membership_job.py <expire-members|queue-renewal-reminders> [--date YYYY-MM-DD] [--staging]
+usage: membership_job.py <expire-members|queue-renewal-reminders|cancel-stale-payments|reconcile-payments>
+       [--date YYYY-MM-DD] [--staging]
 
 Without --staging the live settings from ~/.dcab_api.env are used. With --staging the job runs
 against dcenter_staging with the app role from ~/.dcab_db.json (values never printed).
@@ -26,6 +27,7 @@ else:
 
 from app.cli import main  # noqa: E402
 
-if not args or args[0] not in ("expire-members", "queue-renewal-reminders"):
+if not args or args[0] not in ("expire-members", "queue-renewal-reminders", "cancel-stale-payments",
+                               "reconcile-payments"):
     sys.exit(__doc__)
 sys.exit(main(args))

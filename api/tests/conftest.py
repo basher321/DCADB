@@ -190,3 +190,89 @@ def make_member(db, signed_in):
         return {"user_id": uid, "email": email, "member_id": str(mid), "member_no": no, "verify_code": code,
                 "headers": headers, "valid_until": valid_until}
     return make
+
+
+# --- BE-06: SSLCommerz is never reached from tests ------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _no_gateway_network():
+    """Every test starts with a transport that fails the test on any gateway request."""
+    import httpx
+
+    from app.integrations import sslcommerz
+
+    def refuse(request):
+        raise AssertionError(f"network call attempted: {request.url.host}")
+    sslcommerz.set_transport(httpx.MockTransport(refuse))
+    yield
+    sslcommerz.set_transport(None)
+
+
+class FakeGateway:
+    """Documented SSLCommerz answers, served by an httpx.MockTransport. Records every request."""
+    STORE_ID = "dcabtest0001"
+    STORE_PASSWORD = "dcab-test-store-pass@ssl"
+
+    def __init__(self):
+        self.requests = []
+        self.session = {"status": "SUCCESS", "GatewayPageURL": "https://sandbox.sslcommerz.com/EasyCheckOut/testcde",
+                        "sessionkey": "TESTSESSIONKEY"}
+        self.validations = {}  # val_id -> answer
+        self.queries = {}      # tran_id -> answer
+        self.refund_answer = {"APIConnect": "DONE", "status": "success", "refund_ref_id": "REF123456",
+                              "bank_tran_id": "", "trans_id": ""}
+
+    def handler(self, request):
+        import httpx
+        self.requests.append(request)
+        assert request.url.host == "sandbox.sslcommerz.com", request.url.host
+        path, q = request.url.path, dict(request.url.params)
+        if path.endswith("/gwprocess/v4/api.php"):
+            return httpx.Response(200, json=self.session)
+        if path.endswith("/validationserverAPI.php"):
+            return httpx.Response(200, json=self.validations.get(q.get("val_id"), {"status": "INVALID_TRANSACTION"}))
+        if path.endswith("/merchantTransIDvalidationAPI.php"):
+            if "refund_amount" in q:
+                return httpx.Response(200, json=self.refund_answer)
+            return httpx.Response(200, json=self.queries.get(q.get("tran_id"),
+                                                             {"APIConnect": "DONE", "no_of_trans_found": 0,
+                                                              "element": []}))
+        return httpx.Response(404, json={})
+
+    def valid(self, tran_id, amount_poisha, val_id="VAL0001", risk="0", amount_text=None, currency="BDT",
+              card_type="BKash", card_brand="MOBILE BANKING", status="VALID"):
+        from app.integrations.sslcommerz import poisha_to_str
+        self.validations[val_id] = {"status": status, "tran_id": tran_id, "val_id": val_id,
+                                    "amount": amount_text or poisha_to_str(amount_poisha),
+                                    "store_amount": poisha_to_str(amount_poisha * 97 // 100), "currency": currency,
+                                    "bank_tran_id": f"BANK{val_id}", "card_type": card_type, "card_brand": card_brand,
+                                    "risk_level": risk, "risk_title": "Safe" if risk == "0" else "High",
+                                    "APIConnect": "DONE"}
+        return val_id
+
+
+@pytest.fixture()
+def gateway(monkeypatch):
+    import httpx
+
+    from app.core.config import GatewayConfig
+    from app.integrations import sslcommerz
+    from app.services import payment_service
+
+    fake = FakeGateway()
+    sslcommerz.set_transport(httpx.MockTransport(fake.handler))
+    cfg = GatewayConfig(fake.STORE_ID, fake.STORE_PASSWORD, sandbox=True)
+    monkeypatch.setattr(payment_service, "gateway_config", lambda db: cfg)
+    return fake
+
+
+@pytest.fixture()
+def open_invoice(db, signed_in):
+    """An open invoice (purpose other) for a new member account. Returns (invoice dict, headers, user id)."""
+    def make(total=200000):
+        uid, _, headers = signed_in("member")
+        inv = db.execute(text("""INSERT INTO dcab.invoices (user_id, purpose, description, total_poisha)
+                                 VALUES (:u, 'other', 'Test invoice', :t) RETURNING id, invoice_no, total_poisha"""),
+                         {"u": uid, "t": total}).mappings().one()
+        return dict(inv), headers, uid
+    return make

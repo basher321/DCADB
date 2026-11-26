@@ -105,7 +105,7 @@ def test_document_download_owner_admin_only(client, signed_in):
     _, _, admin_h = signed_in("admin")
     _, h, a = submitted(client, signed_in)
     _, _, other_h = signed_in("member")
-    doc = a["documents"][0]
+    doc = next(d for d in a["documents"] if d["kind"] == "national_id")  # the PDF (order ties are random)
     url = f"/v1/files/application-documents/{doc['id']}"
     r = client.get(url, headers=h)
     assert r.status_code == 200 and r.content.startswith(b"%PDF-")

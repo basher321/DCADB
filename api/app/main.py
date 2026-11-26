@@ -6,16 +6,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api.admin_applications import router as admin_applications_router
 from .api.admin_audit import router as admin_audit_router
+from .api.admin_finance import router as admin_finance_router
 from .api.admin_members import router as admin_members_router
 from .api.admin_users import router as admin_users_router
 from .api.applications import router as applications_router
 from .api.auth import router as auth_router
 from .api.files import router as files_router
+from .api.member_finance import router as member_finance_router
 from .api.member_portal import router as member_portal_router
+from .api.payments import router as payments_router
+from .api.sslcommerz_callbacks import router as sslcommerz_router
 from .api.membership_public import router as membership_public_router
 from .api.public_members import router as public_members_router
 from .core import errors, storage
-from .core.auth import origin_allowed
+from .core import config as gateway_config
+from .core.auth import origin_allowed, origin_exempt
 from .core import logging as dcab_logging
 from .core.request_id import RequestContextMiddleware
 from .health import router as health_router
@@ -25,6 +30,7 @@ from .settings_admin import router as settings_router
 ALLOWED_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",") if o]
 
 dcab_logging.setup(os.environ.get("LOG_LEVEL", "INFO"))
+gateway_config.check_startup()  # staging can never be switched to the live SSLCommerz gateway
 if os.environ.get("PG_DB"):
     storage.configure(os.environ.get("STORAGE_ROOT"))  # start-up refuses an unusable STORAGE_ROOT
 
@@ -45,7 +51,7 @@ async def reject_foreign_origins(request: Request, call_next):
     cookies of a victim and pass.)"""
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         origin = request.headers.get("origin")
-        if origin and not origin_allowed(origin):
+        if origin and not origin_allowed(origin) and not origin_exempt(request.url.path):
             return errors.error_response(403, "bad_origin", "This request came from an unknown site.")
     return await call_next(request)
 
@@ -74,3 +80,7 @@ app.include_router(files_router)
 app.include_router(public_members_router)
 app.include_router(member_portal_router)
 app.include_router(admin_members_router)
+app.include_router(payments_router)
+app.include_router(sslcommerz_router)
+app.include_router(member_finance_router)
+app.include_router(admin_finance_router)

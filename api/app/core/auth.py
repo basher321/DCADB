@@ -61,6 +61,14 @@ def client_ip(request: Request) -> str | None:
     return ip if ip and re.fullmatch(r"[0-9a-fA-F:.]{2,45}", ip) else None
 
 
+ORIGIN_EXEMPT_PATHS = frozenset(f"/v1/payments/sslcommerz/{k}" for k in ("ipn", "success", "fail", "cancel"))
+
+
+def origin_exempt(path: str) -> bool:
+    """BE-06: exactly the four SSLCommerz callbacks (posted by the gateway or the payer's browser)."""
+    return path in ORIGIN_EXEMPT_PATHS
+
+
 def origin_allowed(origin: str) -> bool:
     return origin in CORS_ORIGINS or (bool(PUBLIC_BASE_URL) and origin == PUBLIC_BASE_URL)
 

@@ -210,3 +210,23 @@ def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_o
                 t.unlink()
             except FileNotFoundError:
                 pass
+
+
+def write_new(key: str, data: bytes) -> tuple[int, str]:
+    """Write bytes the server made itself (for example a receipt PDF) under a fixed key, via a temp
+    file and os.replace. Returns (size, sha256). Never deletes anything else."""
+    target = path_for(key)
+    _mkdirs(target.parent)
+    fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=".write-")
+    tmp = pathlib.Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(data)
+        os.replace(tmp, target)
+    finally:
+        try:
+            tmp.unlink()
+        except FileNotFoundError:
+            pass
+    os.chmod(target, 0o640)
+    return len(data), hashlib.sha256(data).hexdigest()

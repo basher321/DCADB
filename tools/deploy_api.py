@@ -40,6 +40,8 @@ def env_vars(c):
         "OUTBOX_LINK_KEY": e["OUTBOX_LINK_KEY"],  # Fernet key; the owner puts it in .deploy.env
         "STORAGE_ROOT": f"{c.home}/dcab_files/live",  # private uploads, outside the app folder
         "UPLOAD_MAX_BYTES": "5242880",
+        "SSLCOMMERZ_SANDBOX": "true",  # BE-06: sandbox until the owner goes live (deployment step)
+        "API_PUBLIC_URL": "https://api.dcaban.org",  # SSLCommerz callback addresses
         "APP_ENCRYPTION_KEY": e["APP_ENCRYPTION_KEY"],
         "DCAB_ENV": "production",
         "DCAB_EXPECTED_DB": e["PG_DB"],     # every connection is refused if it is not this database
