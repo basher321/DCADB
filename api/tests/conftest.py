@@ -82,3 +82,23 @@ def link_token(db):
                           {"h": token_hash(token)}).first(), "token hash not stored"
         return token
     return get
+
+
+@pytest.fixture()
+def signed_in(db):
+    """Insert a user with this role and a live session directly (no login route, no argon2, no
+    rate limit). Returns (id, email, headers with the session cookie)."""
+    def make(role="member", status="active"):
+        email = f"{role}{secrets.token_hex(6)}@test.invalid"
+        uid = db.execute(text("""INSERT INTO dcab.users (email, full_name, password_hash, role, status,
+                                                         email_verified_at, archived_at)
+                                 VALUES (:e, :n, '$argon2id$v=19$m=65536,t=3,p=4$dGVzdHNhbHQ$dGVzdGhhc2g',
+                                         :r, :s, now(), CASE WHEN :s = 'archived' THEN now() END)
+                                 RETURNING id"""),
+                         {"e": email, "n": f"Test {role}", "r": role, "s": status}).scalar_one()
+        token = secrets.token_urlsafe(32)
+        db.execute(text("""INSERT INTO dcab.user_sessions (user_id, token_hash, expires_at, last_seen_at)
+                           VALUES (:u, :h, now() + interval '1 day', now())"""),
+                   {"u": uid, "h": token_hash(token)})
+        return str(uid), email, {"Cookie": f"dcab_session={token}"}
+    return make

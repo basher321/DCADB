@@ -4,6 +4,8 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from .api.admin_audit import router as admin_audit_router
+from .api.admin_users import router as admin_users_router
 from .api.auth import router as auth_router
 from .core import errors
 from .core.auth import origin_allowed
@@ -54,3 +56,5 @@ app.include_router(health_router)
 app.include_router(public_router)
 app.include_router(auth_router)
 app.include_router(settings_router)
+app.include_router(admin_users_router)
+app.include_router(admin_audit_router)

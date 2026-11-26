@@ -146,10 +146,8 @@ def login(db: Session, *, email: str, password: str, ip, user_agent: str | None)
         _count_wrong_password(db, u, ip)
         raise bad
     if u["status"] == "pending_verification":
-        db.rollback()
         raise AppError("email_not_verified", "Please confirm your email address first.", 403)
     if u["status"] != "active":
-        db.rollback()
         raise AppError("account_disabled", "This account is not active. Please contact DCAB.", 403)
     if needs_rehash(u["password_hash"]):
         db.execute(text("UPDATE dcab.users SET password_hash = :h WHERE id = :id"),
@@ -200,8 +198,16 @@ def reset_password(db: Session, *, token: str, new_password: str, ip) -> None:
                                WHERE t.token_hash = :h"""), {"h": token_hash(token)}).scalar_one_or_none()
     check_password_rules(new_password, email)
     uid = _use_token(db, token, "reset_password")
+    # BE-03: an invited staff member sets the first password through this route, which also
+    # confirms the email address the invite was sent to.
     role = db.execute(text("""UPDATE dcab.users SET password_hash = :h, password_changed_at = now(),
-                              failed_login_count = 0, locked_until = NULL WHERE id = :id RETURNING role"""),
+                              failed_login_count = 0, locked_until = NULL,
+                              email_verified_at = CASE WHEN status = 'pending_verification'
+                                                       THEN COALESCE(email_verified_at, now())
+                                                       ELSE email_verified_at END,
+                              status = CASE WHEN status = 'pending_verification' THEN 'active'
+                                            ELSE status END
+                              WHERE id = :id RETURNING role"""),
                       {"h": hash_password(new_password), "id": uid}).scalar_one()
     db.execute(text("UPDATE dcab.user_sessions SET revoked_at = now() WHERE user_id = :id AND revoked_at IS NULL"),
                {"id": uid})
