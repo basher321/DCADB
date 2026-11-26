@@ -14,12 +14,17 @@ from datetime import datetime, timedelta, timezone
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from .db import get_db
+
+
+def send_queued_background():
+    from .mailer import send_queued_background as run
+    run()
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
@@ -182,7 +187,7 @@ class ChangeIn(BaseModel):
 # --- endpoints -----------------------------------------------------------------------------------------
 
 @router.post("/register", status_code=201)
-def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
+def register(body: RegisterIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Create an account and email a verification link. The reply is the same whether or not the
     email is already registered, so the form cannot be used to discover accounts."""
     email = str(body.email).strip()
@@ -200,6 +205,7 @@ def register(body: RegisterIn, request: Request, db: Session = Depends(get_db)):
                     f"DCAB account:\n{SITE_URL}/verify-email?token={token}\n\nThis link works for {VERIFY_HOURS} hours."
                     "\nIf you did not create an account, you can ignore this email.")
         audit(db, "auth.register", "Account registered", uid, "member", client_ip(request))
+        background.add_task(send_queued_background)
     db.commit()
     return {"ok": True, "message": "If this email can be used, we have sent a confirmation link to it."}
 
@@ -280,7 +286,8 @@ def me(user: CurrentUser = Depends(current_user), db: Session = Depends(get_db))
 
 
 @router.post("/password/forgot", status_code=202)
-def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_db)):
+def forgot_password(body: ForgotIn, request: Request, background: BackgroundTasks,
+                    db: Session = Depends(get_db)):
     """Email a reset link to an active account. Same reply whether or not the account exists."""
     u = db.execute(text("SELECT id, email, full_name FROM dcab.users WHERE lower(email) = lower(:e) AND status = 'active'"),
                    {"e": str(body.email)}).mappings().first()
@@ -295,6 +302,7 @@ def forgot_password(body: ForgotIn, request: Request, db: Session = Depends(get_
                         f"{SITE_URL}/reset-password?token={token}\n\nThis link works for {RESET_MINUTES} minutes. "
                         "If you did not ask for this, you can ignore this email.")
             audit(db, "auth.password_reset_requested", "Password reset requested", u["id"], None, client_ip(request))
+            background.add_task(send_queued_background)
         db.commit()
     return {"ok": True, "message": "If an account uses this email, we have sent a reset link to it."}
 

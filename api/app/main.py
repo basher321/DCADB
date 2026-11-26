@@ -10,12 +10,13 @@ from sqlalchemy.orm import Session
 from .auth import router as auth_router
 from .db import engine, get_db
 from .public import router as public_router
+from .settings_admin import router as settings_router
 
 ALLOWED_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",") if o]
 
 app = FastAPI(
     title="DCAB API",
-    version="0.3.0",
+    version="0.4.0",
     docs_url="/docs" if os.environ.get("API_DOCS", "1") == "1" else None,
     redoc_url=None,
 )
@@ -54,3 +55,4 @@ def health(db: Session = Depends(get_db)):
 
 app.include_router(public_router)
 app.include_router(auth_router)
+app.include_router(settings_router)

@@ -16,6 +16,7 @@ os.environ.update({
     "PG_HOST": "localhost",
     "SESSION_COOKIE_SECURE": "0",  # the test client talks plain http
     "SESSION_COOKIE_DOMAIN": "",
+    "APP_ENCRYPTION_KEY": "dGVzdC1rZXktZm9yLXN0YWdpbmctdGVzdHMtb25seTA=",  # test-only key
 })
 if os.environ["PG_DB"] == conf["databases"]["live"]:
     sys.exit("refused: tests never run against the live database")

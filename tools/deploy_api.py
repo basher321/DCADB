@@ -36,6 +36,7 @@ def env_vars(c):
         "MEDIA_BASE_URL": "https://dcaban.org/media",
         "SESSION_COOKIE_DOMAIN": ".dcaban.org",
         "SESSION_COOKIE_SECURE": "1",
+        "APP_ENCRYPTION_KEY": e["APP_ENCRYPTION_KEY"],
     }
 
 
@@ -68,6 +69,10 @@ def main(argv):
         r = c.selector("set", {"interpreter": "python", "app-root": APP_ROOT,
                                "env-vars": json.dumps(env_vars(c))})
         print("env:", r.get("result"))
+        # Same settings for cron jobs and admin tools (jobs/*.py), readable only by the account.
+        c.write(home, ".dcab_api.env", "".join(f"{k}={v}\n" for k, v in env_vars(c).items()))
+        c.api2("Fileman", "fileop", op="chmod", sourcefiles=f"{home}/.dcab_api.env", metadata="0600", doubledecode=0)
+        print("wrote ~/.dcab_api.env (mode 600)")
     if "--pip" in argv or "--create" in argv:
         try:
             r = c.selector("install-modules", {"interpreter": "python", "app-root": APP_ROOT,
