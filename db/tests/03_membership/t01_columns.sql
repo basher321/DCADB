@@ -1,5 +1,6 @@
 -- run_as: app
--- t01: the six membership tables have exactly the Contract columns (names and types).
+-- t01: the six DB-03 tables have exactly the Contract columns (names and types),
+--      including the columns added by DB-03b (0006).
 DO $$
 DECLARE missing text; extra text;
   tbls text[] := ARRAY['membership_categories','membership_applications','application_documents',
@@ -13,6 +14,8 @@ BEGIN
     ('membership_categories','billing_period','text'), ('membership_categories','validity_months','integer'),
     ('membership_categories','required_document_kinds','ARRAY'), ('membership_categories','is_active','boolean'),
     ('membership_categories','sort_order','integer'),
+    ('membership_categories','eligibility_note','text'), ('membership_categories','benefits','jsonb'),
+    ('membership_categories','has_voting_rights','boolean'), ('membership_categories','committee_eligible','boolean'),
     ('membership_categories','created_at','timestamp with time zone'),
     ('membership_categories','updated_at','timestamp with time zone'),
     ('membership_applications','id','uuid'), ('membership_applications','applicant_user_id','uuid'),
@@ -25,6 +28,11 @@ BEGIN
     ('membership_applications','reviewed_by_user_id','uuid'),
     ('membership_applications','reviewed_at','timestamp with time zone'),
     ('membership_applications','decision_note','text'),
+    ('membership_applications','application_no','text'), ('membership_applications','division','text'),
+    ('membership_applications','experience_years','integer'), ('membership_applications','education','text'),
+    ('membership_applications','fee_poisha','bigint'), ('membership_applications','eligibility_result','text'),
+    ('membership_applications','eligibility_checked_at','timestamp with time zone'),
+    ('membership_applications','correction_note','text'),
     ('membership_applications','created_at','timestamp with time zone'),
     ('membership_applications','updated_at','timestamp with time zone'),
     ('application_documents','id','uuid'), ('application_documents','application_id','uuid'),
@@ -45,6 +53,7 @@ BEGIN
     ('members','valid_until','date'), ('members','directory_visible','boolean'),
     ('members','approved_by_user_id','uuid'), ('members','status_note','text'),
     ('members','terminated_at','timestamp with time zone'),
+    ('members','division','text'), ('members','bio','text'),
     ('members','created_at','timestamp with time zone'), ('members','updated_at','timestamp with time zone'),
     ('member_id_cards','id','uuid'), ('member_id_cards','member_id','uuid'),
     ('member_id_cards','verify_code','text'), ('member_id_cards','status','text'),

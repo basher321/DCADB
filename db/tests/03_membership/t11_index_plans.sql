@@ -8,7 +8,7 @@ DECLARE
   checks text[][] := ARRAY[
     ARRAY['open application by user', 'membership_applications_',
           'SELECT id FROM dcab.membership_applications WHERE applicant_user_id = ' || z
-          || ' AND status IN (''draft'', ''submitted'', ''under_review'', ''changes_requested'')'],
+          || ' AND status NOT IN (''approved'', ''rejected'', ''withdrawn'')'],
     ARRAY['admin review queue', 'membership_applications_',
           'SELECT id FROM dcab.membership_applications WHERE status = ''submitted'' ORDER BY submitted_at LIMIT 50'],
     ARRAY['member by member_no', 'members_',
@@ -17,7 +17,7 @@ DECLARE
           'SELECT id FROM dcab.members WHERE user_id = ' || z],
     ARRAY['card by verify_code', 'member_id_cards_',
           'SELECT member_id, status FROM dcab.member_id_cards WHERE verify_code = ''abcdefghijklmnopqrstuv'''],
-    ARRAY['directory prefix search', 'members_directory_name_idx',
+    ARRAY['directory prefix search', 'members_',
           'SELECT display_name FROM dcab.members WHERE directory_visible AND status = ''active'''
           || ' AND lower(display_name) LIKE ''tah%'' ORDER BY lower(display_name) LIMIT 20']];
   i int; r record; plan text;

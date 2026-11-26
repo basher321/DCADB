@@ -10,12 +10,12 @@ DECLARE
     'DELETE FROM dcab.members WHERE id = ' || z,
     'DELETE FROM dcab.member_id_cards WHERE id = ' || z,
     'DELETE FROM dcab.member_number_counters WHERE id = ' || z,
-    'TRUNCATE dcab.membership_categories',
-    'TRUNCATE dcab.membership_applications',
-    'TRUNCATE dcab.application_documents',
-    'TRUNCATE dcab.members',
-    'TRUNCATE dcab.member_id_cards',
-    'TRUNCATE dcab.member_number_counters'];
+    'TRUNCATE dcab.membership_categories CASCADE',
+    'TRUNCATE dcab.membership_applications CASCADE',
+    'TRUNCATE dcab.application_documents CASCADE',
+    'TRUNCATE dcab.members CASCADE',
+    'TRUNCATE dcab.member_id_cards CASCADE',
+    'TRUNCATE dcab.member_number_counters CASCADE'];
   s text; ok boolean;
 BEGIN
   FOREACH s IN ARRAY stmts LOOP

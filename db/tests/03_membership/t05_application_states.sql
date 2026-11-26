@@ -19,7 +19,7 @@ BEGIN
     format(ins, uid, cat, 'approved', now(), NULL, NULL, NULL),
     format(ins, uid, cat, 'approved', now(), rev, NULL, NULL),
     format(ins, uid, cat, 'rejected', now(), rev, now(), NULL),
-    format(ins, uid, cat, 'changes_requested', now(), NULL, NULL, NULL)] LOOP
+    format(ins, uid, cat, 'correction_requested', now(), NULL, NULL, NULL)] LOOP
     ok := false;
     BEGIN
       EXECUTE s;

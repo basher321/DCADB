@@ -4,7 +4,7 @@ BEGIN;
 DO $$
 DECLARE stmts text[] := ARRAY[
     'DELETE FROM dcab.users WHERE id = ''00000000-0000-4000-8000-000000000000''',
-    'TRUNCATE dcab.users',
+    'TRUNCATE dcab.users CASCADE',
     'DELETE FROM dcab.audit_logs WHERE id = ''00000000-0000-4000-8000-000000000000''',
     'UPDATE dcab.audit_logs SET summary = ''x'' WHERE id = ''00000000-0000-4000-8000-000000000000'''];
   s text; ok boolean;

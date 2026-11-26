@@ -32,6 +32,11 @@
 - Every foreign key column is the first column of an index (test 00_common/t01).
 - `dcenter_app` gets SELECT, INSERT, UPDATE on new tables by default privileges;
   DELETE only where a spec says so. Never TRUNCATE.
+- cPanel keeps re-granting ALL on tables to its group role (which `dcenter_app`
+  belongs to), so grants alone do not hold. Every new dcab table's migration adds
+  `_guard_truncate` (BEFORE TRUNCATE, statement) and, unless the spec lets the app
+  DELETE, `_guard_owner_only` (BEFORE DELETE, statement), both calling
+  `dcab.guard_owner_only()` (specs/db/03c_owner_guards.md; test 00_common/t02).
 - Migrations: `db/migrations/NNNN_name.sql`, plain ASCII, LF, no BOM, no
   BEGIN/COMMIT inside (the runner wraps each file in one transaction).
   Applied migrations are never edited: the runner checks sha256 checksums.
