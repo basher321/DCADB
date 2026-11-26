@@ -16,6 +16,8 @@ os.environ.update({
     "PG_HOST": "localhost",
     "COOKIE_SECURE": "0",  # the test client talks plain http
     "SESSION_DAYS": "7",
+    "STORAGE_ROOT": os.path.expanduser("~/dcab_files/staging"),  # tests then switch to a pytest tmp_path
+    "UPLOAD_MAX_BYTES": "5242880",
     "PUBLIC_BASE_URL": "https://dcaban.org",
     "OUTBOX_LINK_KEY": "b3V0Ym94LWxpbmsta2V5LWZvci10ZXN0cy1vbmx5LTA=",  # test-only key
     "SESSION_COOKIE_DOMAIN": "",

@@ -12,12 +12,13 @@ from ..core.security import encrypt_link
 
 
 def queue_email(db: Session, *, user_id, to: str, template: str, subject: str, body: str,
-                link: str | None = None, mandatory: bool = False) -> None:
+                link: str | None = None, mandatory: bool = False, notification_id=None) -> None:
     if link is not None and "{link}" not in body:
         raise ValueError("a body with a link must contain the {link} placeholder")
     payload = {"link_enc": encrypt_link(link)} if link is not None else {}
-    db.execute(text("""INSERT INTO dcab.outbound_messages (channel, to_address, user_id, template, subject, body,
-                                                            payload, is_mandatory)
-                       VALUES ('email', :to, :uid, :tpl, :subject, :body, CAST(:payload AS jsonb), :mandatory)"""),
-               {"to": to, "uid": user_id, "tpl": template, "subject": subject, "body": body,
+    db.execute(text("""INSERT INTO dcab.outbound_messages (channel, to_address, user_id, notification_id, template,
+                                                            subject, body, payload, is_mandatory)
+                       VALUES ('email', :to, :uid, :nid, :tpl, :subject, :body, CAST(:payload AS jsonb),
+                               :mandatory)"""),
+               {"to": to, "uid": user_id, "nid": notification_id, "tpl": template, "subject": subject, "body": body,
                 "payload": json.dumps(payload), "mandatory": mandatory})

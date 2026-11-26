@@ -38,6 +38,8 @@ def env_vars(c):
         "COOKIE_SECURE": "1",
         "SESSION_DAYS": "7",
         "OUTBOX_LINK_KEY": e["OUTBOX_LINK_KEY"],  # Fernet key; the owner puts it in .deploy.env
+        "STORAGE_ROOT": f"{c.home}/dcab_files/live",  # private uploads, outside the app folder
+        "UPLOAD_MAX_BYTES": "5242880",
         "APP_ENCRYPTION_KEY": e["APP_ENCRYPTION_KEY"],
         "DCAB_ENV": "production",
         "DCAB_EXPECTED_DB": e["PG_DB"],     # every connection is refused if it is not this database

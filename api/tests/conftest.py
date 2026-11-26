@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api import auth as auth_routes
-from app.core import ratelimit
+from app.core import ratelimit, storage
 from app.core.security import decrypt_link, hash_password, token_hash
 from app.db import engine, get_db
 from app.main import app
@@ -26,6 +26,15 @@ def _fresh_limits_and_no_mail(monkeypatch):
     monkeypatch.setattr(auth_routes, "send_queued_background", lambda: None)
     yield
     ratelimit.reset()
+
+
+@pytest.fixture(autouse=True)
+def _temporary_storage(tmp_path, monkeypatch):
+    """Files written by tests go to a pytest tmp_path, never the real STORAGE_ROOT."""
+    monkeypatch.setattr(storage, "_root", None)
+    storage.set_root_for_tests(tmp_path / "storage")
+    (tmp_path / "storage").mkdir()
+    yield tmp_path / "storage"
 
 
 @pytest.fixture()
@@ -102,3 +111,37 @@ def signed_in(db):
                    {"u": uid, "h": token_hash(token)})
         return str(uid), email, {"Cookie": f"dcab_session={token}"}
     return make
+
+
+# --- sample files for BE-04 (made in memory) ----------------------------------------------------------------------
+
+def make_pdf(extra: bytes = b"") -> bytes:
+    return (b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+            b"2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n" + extra +
+            b"trailer << /Root 1 0 R >>\n%%EOF\n")
+
+
+def make_image(fmt: str = "JPEG", gps: bool = False, size=(64, 48)) -> bytes:
+    import io
+
+    from PIL import Image
+    img = Image.new("RGB", size, (30, 120, 200))
+    out = io.BytesIO()
+    if fmt == "JPEG":
+        exif = Image.Exif()
+        exif[0x010F] = "TestCamera"
+        if gps:
+            g = exif.get_ifd(0x8825)
+            g[1] = "N"
+            g[2] = (23.0, 48.0, 30.0)
+        img.save(out, "JPEG", exif=exif.tobytes())
+    else:
+        img.save(out, "PNG")
+    return out.getvalue()
+
+
+@pytest.fixture()
+def applicant(signed_in):
+    """A signed-in active member account (no application yet): (id, headers)."""
+    uid, _, headers = signed_in("member")
+    return uid, headers

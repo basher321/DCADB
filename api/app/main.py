@@ -4,10 +4,14 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from .api.admin_applications import router as admin_applications_router
 from .api.admin_audit import router as admin_audit_router
 from .api.admin_users import router as admin_users_router
+from .api.applications import router as applications_router
 from .api.auth import router as auth_router
-from .core import errors
+from .api.files import router as files_router
+from .api.membership_public import router as membership_public_router
+from .core import errors, storage
 from .core.auth import origin_allowed
 from .core import logging as dcab_logging
 from .core.request_id import RequestContextMiddleware
@@ -18,6 +22,8 @@ from .settings_admin import router as settings_router
 ALLOWED_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",") if o]
 
 dcab_logging.setup(os.environ.get("LOG_LEVEL", "INFO"))
+if os.environ.get("PG_DB"):
+    storage.configure(os.environ.get("STORAGE_ROOT"))  # start-up refuses an unusable STORAGE_ROOT
 
 app = FastAPI(
     title="DCAB API",
@@ -58,3 +64,7 @@ app.include_router(auth_router)
 app.include_router(settings_router)
 app.include_router(admin_users_router)
 app.include_router(admin_audit_router)
+app.include_router(membership_public_router)
+app.include_router(applications_router)
+app.include_router(admin_applications_router)
+app.include_router(files_router)
