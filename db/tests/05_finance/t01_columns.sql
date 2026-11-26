@@ -14,6 +14,8 @@ BEGIN
     ('invoices','due_on','date'), ('invoices','paid_at',tz), ('invoices','cancelled_at',tz),
     ('invoices','cancel_reason','text'), ('invoices','created_by','uuid'),
     ('invoices','created_at',tz), ('invoices','updated_at',tz),
+    -- added by DB-06 (0011_events_training.sql)
+    ('invoices','event_registration_id','uuid'), ('invoices','training_enrolment_id','uuid'),
     ('payments','id','uuid'), ('payments','invoice_id','uuid'), ('payments','method','text'),
     ('payments','amount_poisha','bigint'), ('payments','status','text'), ('payments','external_txn_id','text'),
     ('payments','payer_account','text'), ('payments','sslcz_tran_id','text'), ('payments','sslcz_val_id','text'),
