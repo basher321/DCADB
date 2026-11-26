@@ -115,6 +115,10 @@ def _unsupported():
     return AppError("unsupported_file", "Upload a PDF, JPG or PNG file.", 415)
 
 
+def _unsupported_image():
+    return AppError("unsupported_file", "Upload a JPG or PNG image.", 415)
+
+
 def _pdf_is_safe(path: pathlib.Path) -> bool:
     data = path.read_bytes()
     data = PDF_NAME_ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), data)
@@ -155,7 +159,7 @@ def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list) -> tuple[
     return out, ("image/jpeg" if fmt == "JPEG" else "image/png"), width, height
 
 
-def save_upload(fileobj, folder_key: str, max_bytes: int | None = None) -> StoredFile:
+def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_only: bool = False) -> StoredFile:
     """Store an upload under root/folder_key/<uuid>.<ext>. Raises 413 file_too_large or
     415 unsupported_file. Only temporary files made by this call are ever removed."""
     max_bytes = max_bytes or max_upload_bytes()
@@ -182,6 +186,8 @@ def save_upload(fileobj, folder_key: str, max_bytes: int | None = None) -> Store
         with open(tmp, "rb") as f:
             head = f.read(8)
         width = height = None
+        if head.startswith(b"%PDF-") and images_only:
+            raise _unsupported_image()
         if head.startswith(b"%PDF-"):
             if not _pdf_is_safe(tmp):
                 raise _unsupported()

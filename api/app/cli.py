@@ -131,6 +131,40 @@ def run_promote(email: str) -> int:
     return 0
 
 
+def run_job(name: str, day: str | None) -> int:
+    """BE-05 daily jobs: expire-members, queue-renewal-reminders. Refuses unless the connected
+    database is DCAB_EXPECTED_DB (the connection guard in app.db checks it as well)."""
+    from datetime import date
+
+    _load_server_env()
+    from sqlalchemy import text
+
+    from .core.numbers import dhaka_today
+    from .db import SessionLocal
+    from .services import membership_jobs
+
+    try:
+        today = date.fromisoformat(day) if day else dhaka_today()
+    except ValueError:
+        print("refused: --date must be YYYY-MM-DD", file=sys.stderr)
+        return 2
+    expected = os.environ.get("DCAB_EXPECTED_DB")
+    with SessionLocal() as db:
+        current = db.execute(text("SELECT current_database()")).scalar_one()
+        if not expected or current != expected:
+            print("refused: the connected database is not DCAB_EXPECTED_DB", file=sys.stderr)
+            return 3
+        if name == "expire-members":
+            count = membership_jobs.expire_members(db, today)
+            label = "members expired"
+        else:
+            count = membership_jobs.queue_renewal_reminders(db, today)
+            label = "renewal reminders queued"
+        db.commit()
+    print(f"{label} on {today} in {current}: {count}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -140,7 +174,12 @@ def main(argv=None) -> int:
     p2 = sub.add_parser("promote-first-super-admin",
                         help="make an account registered on the website the first super admin")
     p2.add_argument("--email", required=True)
+    for job in ("expire-members", "queue-renewal-reminders"):
+        pj = sub.add_parser(job, help=f"daily membership job: {job}")
+        pj.add_argument("--date", help="YYYY-MM-DD (default: today in Asia/Dhaka)")
     args = parser.parse_args(argv)
+    if args.command in ("expire-members", "queue-renewal-reminders"):
+        return run_job(args.command, args.date)
     if args.command == "create-super-admin":
         return create_super_admin(args.email, args.name)
     if args.command == "promote-first-super-admin":

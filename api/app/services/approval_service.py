@@ -15,6 +15,7 @@ from ..core.pagination import like_contains, offset
 from .application_service import APP_SELECT, live_invoice
 from .audit import write_audit
 from .notify import notify
+from .validity import period_end_for
 
 NOT_FOUND = ("not_found", "No such application.", 404)
 QUEUE_DEFAULT = ("submitted", "payment_pending", "under_review", "correction_requested")
@@ -26,8 +27,7 @@ def valid_until_for(billing_period: str, approved_on: date) -> date | None:
     when approved on or after 1 October."""
     if billing_period == "one_time":
         return None
-    year = approved_on.year + (1 if approved_on.month >= 10 else 0)
-    return date(year, 12, 31)
+    return period_end_for(approved_on)  # BE-05: the rule lives in services/validity.py
 
 
 def get_application(db: Session, application_id, lock: bool = False):

@@ -29,6 +29,14 @@ def _fresh_limits_and_no_mail(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_stats_cache():
+    from app.api.public_members import reset_stats_cache
+    reset_stats_cache()
+    yield
+    reset_stats_cache()
+
+
+@pytest.fixture(autouse=True)
 def _temporary_storage(tmp_path, monkeypatch):
     """Files written by tests go to a pytest tmp_path, never the real STORAGE_ROOT."""
     monkeypatch.setattr(storage, "_root", None)
@@ -145,3 +153,40 @@ def applicant(signed_in):
     """A signed-in active member account (no application yet): (id, headers)."""
     uid, _, headers = signed_in("member")
     return uid, headers
+
+
+@pytest.fixture()
+def make_member(db, signed_in):
+    """A member made by SQL (user + member + active ID card + active period). Returns a dict with
+    user_id, member_id, member_no, verify_code, headers."""
+    from datetime import date
+
+    from app.core.numbers import random_code
+
+    def make(category="general", status="active", valid_until=None, visible=True, profession="Data centre engineer",
+             name="Test Member", joined_on=date(2025, 1, 1)):
+        uid, email, headers = signed_in("member")
+        cat = db.execute(text("SELECT id, billing_period, fee_poisha FROM dcab.membership_categories WHERE code = :c"),
+                         {"c": category}).mappings().one()
+        if cat["billing_period"] == "one_time":
+            valid_until = None
+        elif valid_until is None:
+            valid_until = date(2099, 12, 31)
+        no = db.execute(text("SELECT dcab.next_member_no(2098)")).scalar_one()
+        mid = db.execute(text("""INSERT INTO dcab.members (member_no, user_id, category_id, status, display_name,
+                                     profession, organization_name, city, division, joined_on, valid_until,
+                                     directory_visible, terminated_at)
+                                 VALUES (:no, :u, :c, :s, :n, :p, 'Example Ltd', 'Dhaka', 'dhaka', :j, :v, :vis,
+                                         CASE WHEN :s = 'terminated' THEN now() END) RETURNING id"""),
+                         {"no": no, "u": uid, "c": cat["id"], "s": status, "n": name, "p": profession,
+                          "j": joined_on, "v": valid_until, "vis": visible}).scalar_one()
+        code = random_code(22)
+        db.execute(text("INSERT INTO dcab.member_id_cards (member_id, verify_code, valid_until) VALUES (:m, :c, :v)"),
+                   {"m": mid, "c": code, "v": valid_until})
+        db.execute(text("""INSERT INTO dcab.membership_periods (member_id, category_id, period_start, period_end,
+                                                                fee_poisha, source, status)
+                           VALUES (:m, :c, :s, :e, :f, 'import', 'active')"""),
+                   {"m": mid, "c": cat["id"], "s": joined_on, "e": valid_until, "f": cat["fee_poisha"]})
+        return {"user_id": uid, "email": email, "member_id": str(mid), "member_no": no, "verify_code": code,
+                "headers": headers, "valid_until": valid_until}
+    return make

@@ -6,11 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api.admin_applications import router as admin_applications_router
 from .api.admin_audit import router as admin_audit_router
+from .api.admin_members import router as admin_members_router
 from .api.admin_users import router as admin_users_router
 from .api.applications import router as applications_router
 from .api.auth import router as auth_router
 from .api.files import router as files_router
+from .api.member_portal import router as member_portal_router
 from .api.membership_public import router as membership_public_router
+from .api.public_members import router as public_members_router
 from .core import errors, storage
 from .core.auth import origin_allowed
 from .core import logging as dcab_logging
@@ -68,3 +71,6 @@ app.include_router(membership_public_router)
 app.include_router(applications_router)
 app.include_router(admin_applications_router)
 app.include_router(files_router)
+app.include_router(public_members_router)
+app.include_router(member_portal_router)
+app.include_router(admin_members_router)
