@@ -10,12 +10,9 @@ export class ApiError extends Error {
 }
 
 function messageOf(body: unknown, status: number): string {
-  const d = (body as { detail?: unknown })?.detail;
-  if (typeof d === "string") return d;
-  if (Array.isArray(d) && d[0]?.msg) {
-    const field = Array.isArray(d[0].loc) ? d[0].loc[d[0].loc.length - 1] : "";
-    return `${field ? field + ": " : ""}${String(d[0].msg).replace(/^Value error, /, "")}`;
-  }
+  // API error shape: {"error": {"code", "message", "details", "request_id"}}
+  const e = (body as { error?: { message?: unknown } })?.error;
+  if (e && typeof e.message === "string" && e.message) return e.message;
   return status >= 500 ? "The server had a problem. Please try again." : "Something went wrong. Please try again.";
 }
 

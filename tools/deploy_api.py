@@ -37,6 +37,9 @@ def env_vars(c):
         "SESSION_COOKIE_DOMAIN": ".dcaban.org",
         "SESSION_COOKIE_SECURE": "1",
         "APP_ENCRYPTION_KEY": e["APP_ENCRYPTION_KEY"],
+        "DCAB_ENV": "production",
+        "DCAB_EXPECTED_DB": e["PG_DB"],     # every connection is refused if it is not this database
+        "DCAB_APP_ROLE": e["PG_USER"],      # ... or not this role
     }
 
 

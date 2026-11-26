@@ -49,3 +49,55 @@
 ## Workflow
 spec -> plan -> review -> write files -> migrate staging -> run tests -> commit
 -> migrate live. Do not push without being asked.
+
+Backend rules (backend/)
+- Python 3.11 or newer, FastAPI, Uvicorn, psycopg 3 with psycopg_pool,
+  Pydantic v2 and pydantic-settings. Plain SQL with parameters ($1 style is
+  not used; use psycopg %(name)s or %s placeholders). No ORM.
+- Exact package versions are pinned in backend/requirements.txt. A new
+  package needs its own line in the spec's Scope.
+- Packages are installed only into backend/.venv, never system-wide.
+- The backend connects only with APP_DATABASE_URL as dcab_app. It never uses
+  MIGRATOR_DATABASE_URL and never runs DDL.
+- On start-up the app checks current_database() equals DCAB_EXPECTED_DB and
+  current_user is dcab_app, and refuses to start otherwise.
+- All routes live under /api/v1, except /api/health and /api/health/db.
+- Every error response has the shape
+  {"error": {"code": "<snake_case>", "message": "<plain sentence>",
+  "details": <object or null>, "request_id": "<id>"}}.
+- Every request gets an X-Request-ID (taken from the request if it is a
+  valid uuid, otherwise new) that is returned and written in every log line.
+- Logs are JSON lines on stdout. Never log a password, password hash, token,
+  cookie, Authorization header, full request body of /auth routes, or any
+  .env value.
+- Each request uses one database connection from the pool through the
+  get_conn dependency. Handlers never open their own connections. Writes
+  happen inside conn.transaction().
+- Money stays integer poisha end to end. JSON fields for money end in
+  _poisha and are integers.
+- Timestamps in JSON are ISO 8601 with offset. Dates shown to people use
+  Asia/Dhaka.
+- Request and response bodies are Pydantic models with extra fields
+  forbidden. Fixed sets are Literal types with exactly the SQL CHECK values.
+- Every change made by staff writes an audit_logs row in the same
+  transaction.
+- Tests use pytest and httpx. Each test runs inside one database transaction
+  that is rolled back at the end, by overriding get_conn. Tests never leave
+  rows behind and never use sample data as their only proof.
+- The development server listens only on 127.0.0.1. Never bind 0.0.0.0, open
+  a port in the firewall, or change nginx until the deployment spec says so.
+
+Backend host adaptations (these override the backend rules above on this host)
+- The API lives in api/ (not backend/) and is served by cPanel's Python app
+  (Passenger + a2wsgi) at https://api.dcaban.org; there is no SSH, uvicorn
+  port, nginx or firewall to manage. Packages go into the app's own
+  virtualenv via tools/deploy_api.py --pip, never system-wide.
+- Database access is SQLAlchemy Core with text() and :name parameters (no
+  ORM models), one Session per request through get_db (the get_conn role).
+  The role is dcenter_app; the expected database is DCAB_EXPECTED_DB
+  (dcenter_dcab live, dcenter_staging in tests). Every new connection is
+  checked and refused if database, user or schema differ.
+- Routes are /v1/... (already used by the live website); /api/health and
+  /api/health/db exist as the spec names them, /v1/health stays.
+- Tests run on the server against dcenter_staging with
+  python tools/test_api.py; each test's transaction is rolled back.

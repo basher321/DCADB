@@ -71,7 +71,7 @@ def test_mail_not_configured(client, db):
     # staging has no mail account; clear the host inside this test's transaction to be sure
     client.put("/v1/admin/settings/mail.smtp_host", json={"value": None}, headers=h)
     r = client.post("/v1/admin/settings/mail/test", headers=h)
-    assert r.status_code == 409 and "Settings page" in r.json()["detail"]
+    assert r.status_code == 409 and "Settings page" in r.json()["error"]["message"]
     assert send_queued(db)["skipped"] == "mail not configured"
 
 

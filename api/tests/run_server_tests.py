@@ -16,6 +16,9 @@ os.environ.update({
     "PG_HOST": "localhost",
     "SESSION_COOKIE_SECURE": "0",  # the test client talks plain http
     "SESSION_COOKIE_DOMAIN": "",
+    "DCAB_ENV": "staging",
+    "DCAB_EXPECTED_DB": conf["databases"]["staging"],
+    "DCAB_APP_ROLE": conf["roles"]["app"]["user"],
     "APP_ENCRYPTION_KEY": "dGVzdC1rZXktZm9yLXN0YWdpbmctdGVzdHMtb25seTA=",  # test-only key
 })
 if os.environ["PG_DB"] == conf["databases"]["live"]:
