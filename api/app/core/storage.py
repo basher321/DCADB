@@ -125,8 +125,13 @@ def _pdf_is_safe(path: pathlib.Path) -> bool:
     return PDF_FORBIDDEN.search(data) is None
 
 
-def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list) -> tuple[pathlib.Path, str, int, int]:
-    """Open with Pillow (JPEG or PNG only) and re-save without metadata; returns (path, type, w, h)."""
+IMAGE_TYPES = {"JPEG": ("image/jpeg", "jpg"), "PNG": ("image/png", "png"), "WEBP": ("image/webp", "webp")}
+
+
+def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list, allow_webp: bool = False,
+                 square: int | None = None) -> tuple[pathlib.Path, str, int, int]:
+    """Open with Pillow (JPEG or PNG; WebP when allowed) and re-save without metadata;
+    optionally centre-cropped to a square of `square` px. Returns (path, type, w, h)."""
     from PIL import Image, ImageOps
 
     with warnings.catch_warnings():
@@ -134,13 +139,18 @@ def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list) -> tuple[
         try:
             with Image.open(src) as probe:
                 fmt = probe.format
-                if fmt not in ("JPEG", "PNG") or probe.width * probe.height > MAX_PIXELS:
+                allowed = ("JPEG", "PNG", "WEBP") if allow_webp else ("JPEG", "PNG")
+                if fmt not in allowed or probe.width * probe.height > MAX_PIXELS:
                     raise _unsupported()
                 probe.verify()
             with Image.open(src) as img:
                 img.load()
                 img = ImageOps.exif_transpose(img)
-                img.thumbnail((MAX_SIDE, MAX_SIDE))
+                if square:
+                    from PIL import ImageOps as _ops
+                    img = _ops.fit(img, (square, square), centering=(0.5, 0.5))
+                else:
+                    img.thumbnail((MAX_SIDE, MAX_SIDE))
                 if fmt == "JPEG" and img.mode not in ("RGB", "L", "CMYK"):
                     img = img.convert("RGB")
                 fd, out_name = tempfile.mkstemp(dir=folder, prefix=".upload-")
@@ -149,6 +159,8 @@ def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list) -> tuple[
                 temps.append(out)
                 if fmt == "JPEG":
                     img.save(out, "JPEG", quality=90, optimize=True)  # no exif=, no icc_profile=
+                elif fmt == "WEBP":
+                    img.save(out, "WEBP", quality=90)  # no exif=, no icc_profile=
                 else:
                     img.save(out, "PNG", optimize=True)  # no pnginfo: text chunks dropped
                 width, height = img.size
@@ -156,12 +168,24 @@ def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list) -> tuple[
             raise
         except Exception:
             raise _unsupported() from None
-    return out, ("image/jpeg" if fmt == "JPEG" else "image/png"), width, height
+    return out, IMAGE_TYPES[fmt][0], width, height
 
 
-def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_only: bool = False) -> StoredFile:
+MP4_BRANDS = {b"isom", b"iso2", b"iso4", b"iso5", b"iso6", b"mp41", b"mp42", b"avc1", b"M4V ", b"M4A ", b"dash",
+              b"mmp4", b"f4v "}
+
+
+def is_mp4(head: bytes) -> bool:
+    """BE-08: bytes 4..8 are 'ftyp' and the major brand is an MP4 brand."""
+    return len(head) >= 12 and head[4:8] == b"ftyp" and head[8:12] in MP4_BRANDS
+
+
+def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_only: bool = False,
+                limits: dict | None = None, allow_webp: bool = False, square: int | None = None) -> StoredFile:
     """Store an upload under root/folder_key/<uuid>.<ext>. Raises 413 file_too_large or
     415 unsupported_file. Only temporary files made by this call are ever removed."""
+    if limits:  # BE-08 media library: per-kind limits {"image": n, "pdf": n, "video": n}
+        max_bytes = max(limits.values())
     max_bytes = max_bytes or max_upload_bytes()
     folder = path_for(folder_key + "/x").parent
     _mkdirs(folder)
@@ -184,17 +208,27 @@ def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_o
         if size == 0:
             raise _unsupported()
         with open(tmp, "rb") as f:
-            head = f.read(8)
+            head = f.read(16)
         width = height = None
-        if head.startswith(b"%PDF-") and images_only:
+        if head.startswith(b"%PDF-") and (images_only or (limits is not None and "pdf" not in limits)):
             raise _unsupported_image()
         if head.startswith(b"%PDF-"):
             if not _pdf_is_safe(tmp):
                 raise _unsupported()
             final_tmp, content_type, ext = tmp, "application/pdf", "pdf"
+        elif limits is not None and "video" in limits and is_mp4(head):
+            final_tmp, content_type, ext = tmp, "video/mp4", "mp4"
         else:
-            final_tmp, content_type, width, height = _clean_image(tmp, folder, temps)
-            ext = "jpg" if content_type == "image/jpeg" else "png"
+            if limits is not None and "image" not in limits:
+                raise _unsupported()
+            final_tmp, content_type, width, height = _clean_image(tmp, folder, temps, allow_webp=allow_webp,
+                                                                  square=square)
+            ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[content_type]
+        if limits is not None:
+            kind = {"application/pdf": "pdf", "video/mp4": "video"}.get(content_type, "image")
+            if final_tmp.stat().st_size > limits[kind] or size > limits[kind]:
+                raise AppError("file_too_large", f"This {kind} is larger than {limits[kind] // (1024 * 1024)} MB.",
+                               413)
         key = f"{folder_key}/{uuid.uuid4()}.{ext}"
         target = path_for(key)
         digest, final_size = _sha256(final_tmp), final_tmp.stat().st_size
@@ -230,3 +264,40 @@ def write_new(key: str, data: bytes) -> tuple[int, str]:
             pass
     os.chmod(target, 0o640)
     return len(data), hashlib.sha256(data).hexdigest()
+
+
+def range_response(path: pathlib.Path, range_header: str | None, media_type: str, headers: dict):
+    """BE-08: serve a file, honouring one HTTP Range ("bytes=a-b", "a-" or "-n") with 206 and exactly
+    the requested bytes (read in chunks); an unusable range gives 416; no range gives 200."""
+    from starlette.responses import FileResponse, Response, StreamingResponse
+
+    size = path.stat().st_size
+    headers = {**headers, "Accept-Ranges": "bytes"}
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (range_header or "").strip())
+    if not range_header:
+        return FileResponse(path, media_type=media_type, headers=headers)
+    if not m or (m.group(1) == "" and m.group(2) == ""):
+        return Response(status_code=416, headers={**headers, "Content-Range": f"bytes */{size}"})
+    if m.group(1) == "":
+        start, end = max(0, size - int(m.group(2))), size - 1
+    else:
+        start = int(m.group(1))
+        end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+    if start >= size or start > end:
+        return Response(status_code=416, headers={**headers, "Content-Range": f"bytes */{size}"})
+    length = end - start + 1
+
+    def chunks():
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = length
+            while left > 0:
+                data = f.read(min(CHUNK, left))
+                if not data:
+                    break
+                left -= len(data)
+                yield data
+
+    return StreamingResponse(chunks(), status_code=206, media_type=media_type,
+                             headers={**headers, "Content-Range": f"bytes {start}-{end}/{size}",
+                                      "Content-Length": str(length)})

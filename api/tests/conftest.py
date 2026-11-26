@@ -321,3 +321,29 @@ def make_course(db):
              "fp": fee_public, "st": status}).mappings().one()
         return dict(row)
     return make
+
+
+# --- BE-08: media rows with real files in the temporary storage ----------------------------------------------------
+
+@pytest.fixture()
+def make_media(db, signed_in, _temporary_storage):
+    """Upload through the real media service as a content editor. Returns the media dict."""
+    import io
+
+    from app.core.auth import CurrentUser
+    from app.services import media_service
+
+    uid, email, _ = signed_in("content_editor")
+    actor = CurrentUser(id=uid, email=email, full_name="Test editor", phone=None, role="content_editor",
+                        status="active", email_verified_at=None, session_id="x")
+
+    def make(data: bytes | None = None, name="file.jpg"):
+        m = media_service.upload(db, actor=actor, fileobj=io.BytesIO(data if data is not None else make_image()),
+                                 filename=name, alt_text="Alt text", ip=None)
+        return {**m, "id": str(m["id"])}
+    return make
+
+
+def make_mp4(extra: int = 4000) -> bytes:
+    """A small file with a real MP4 header (ftyp isom) followed by filler bytes."""
+    return b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2" + bytes(range(256)) * (extra // 256 + 1)

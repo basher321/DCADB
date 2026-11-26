@@ -29,6 +29,10 @@ print("directory:", c.get("/v1/directory", params={"q": "rahman", "limit": 5}).t
 with SessionLocal() as db:
     code = db.execute(text("SELECT verify_code FROM dcab.member_verification_v WHERE is_valid LIMIT 1")).scalar_one()
 print("verify:", c.get(f"/v1/verify/{code}").text)
+if "--be08" in sys.argv:  # BE-08 acceptance
+    print("leadership:", c.get("/v1/leadership").text[:2500])
+    print("latest updates:", c.get("/v1/latest-updates").text[:1500])
+    print("page about:", c.get("/v1/pages/about").text[:3000])
 if "--be07" in sys.argv:  # BE-07 acceptance
     from fastapi.testclient import TestClient as _T  # noqa: F401
     print("events upcoming:", c.get("/v1/events", params={"when": "upcoming", "limit": 3}).text[:1500])
