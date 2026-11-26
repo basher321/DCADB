@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_user
+from ..core.auth import api_base, CurrentUser, client_ip, require_user
 from ..db import get_db
 from ..schemas.members import (ChangeRequestOut, DigitalId, MemberProfile, MembershipOut, Overview, ProfileIn,
                                RenewalOut, UpgradeIn)
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/v1/me", tags=["member portal"])
 
 
 def _base(request: Request) -> str:
-    return str(request.base_url).rstrip("/")
+    return api_base(request)
 
 
 @router.get("/member", response_model=Overview)

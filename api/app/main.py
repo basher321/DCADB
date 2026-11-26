@@ -7,16 +7,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from .api.admin_applications import router as admin_applications_router
 from .api.admin_audit import router as admin_audit_router
 from .api.admin_finance import router as admin_finance_router
+from .api.admin_events import router as admin_events_router
 from .api.admin_members import router as admin_members_router
+from .api.admin_training import router as admin_training_router
+from .api.certificates import router as certificates_router
 from .api.admin_users import router as admin_users_router
 from .api.applications import router as applications_router
 from .api.auth import router as auth_router
 from .api.files import router as files_router
+from .api.member_events import router as member_events_router
 from .api.member_finance import router as member_finance_router
 from .api.member_portal import router as member_portal_router
 from .api.payments import router as payments_router
 from .api.sslcommerz_callbacks import router as sslcommerz_router
 from .api.membership_public import router as membership_public_router
+from .api.public_events import router as public_events_router
 from .api.public_members import router as public_members_router
 from .core import errors, storage
 from .core import config as gateway_config
@@ -84,3 +89,8 @@ app.include_router(payments_router)
 app.include_router(sslcommerz_router)
 app.include_router(member_finance_router)
 app.include_router(admin_finance_router)
+app.include_router(public_events_router)
+app.include_router(member_events_router)
+app.include_router(admin_events_router)
+app.include_router(admin_training_router)
+app.include_router(certificates_router)

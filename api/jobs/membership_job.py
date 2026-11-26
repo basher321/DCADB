@@ -1,6 +1,7 @@
 """Run a BE-05 daily membership job through the cPanel runner (this host has no terminal).
 
-usage: membership_job.py <expire-members|queue-renewal-reminders|cancel-stale-payments|reconcile-payments>
+usage: membership_job.py <expire-members|queue-renewal-reminders|cancel-stale-payments|reconcile-payments|
+                          cancel-unpaid-registrations>
        [--date YYYY-MM-DD] [--staging]
 
 Without --staging the live settings from ~/.dcab_api.env are used. With --staging the job runs
@@ -28,6 +29,6 @@ else:
 from app.cli import main  # noqa: E402
 
 if not args or args[0] not in ("expire-members", "queue-renewal-reminders", "cancel-stale-payments",
-                               "reconcile-payments"):
+                               "reconcile-payments", "cancel-unpaid-registrations"):
     sys.exit(__doc__)
 sys.exit(main(args))

@@ -154,6 +154,12 @@ def run_job(name: str, day: str | None) -> int:
         if not expected or current != expected:
             print("refused: the connected database is not DCAB_EXPECTED_DB", file=sys.stderr)
             return 3
+        if name == "cancel-unpaid-registrations":
+            from .services import registration_service, training_service  # noqa: F401 (fulfilment registry)
+            c = registration_service.cancel_unpaid(db)
+            print(f"unpaid places released in {current}: registrations {c['registrations']}, "
+                  f"enrolments {c['enrolments']}")
+            return 0
         if name == "cancel-stale-payments":
             print(f"unfinished online payments cancelled in {current}: {payment_service.cancel_stale(db)}")
             return 0
@@ -181,11 +187,13 @@ def main(argv=None) -> int:
     p2 = sub.add_parser("promote-first-super-admin",
                         help="make an account registered on the website the first super admin")
     p2.add_argument("--email", required=True)
-    for job in ("expire-members", "queue-renewal-reminders", "cancel-stale-payments", "reconcile-payments"):
+    jobs = ("expire-members", "queue-renewal-reminders", "cancel-stale-payments", "reconcile-payments",
+            "cancel-unpaid-registrations")
+    for job in jobs:
         pj = sub.add_parser(job, help=f"daily membership job: {job}")
         pj.add_argument("--date", help="YYYY-MM-DD (default: today in Asia/Dhaka)")
     args = parser.parse_args(argv)
-    if args.command in ("expire-members", "queue-renewal-reminders", "cancel-stale-payments", "reconcile-payments"):
+    if args.command in jobs:
         return run_job(args.command, args.date)
     if args.command == "create-super-admin":
         return create_super_admin(args.email, args.name)

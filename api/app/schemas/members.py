@@ -72,6 +72,14 @@ class VerifyOut(_Out):
 
 # --- member portal ------------------------------------------------------------------------------------------------
 
+class NextEvent(_Out):
+    slug: str
+    title: str
+    starts_at: datetime
+    status: str
+    ticket_code: str
+
+
 class Overview(_Out):
     member_no: str
     full_name: str
@@ -82,6 +90,7 @@ class Overview(_Out):
     days_left: int | None
     unread_notifications: int
     open_invoices: int
+    next_event: NextEvent | None = None
 
 
 class _ProfileFields(_In):

@@ -71,9 +71,15 @@ def overview(db: Session, user_id) -> dict:
                         {"u": user_id}).scalar_one()
     open_inv = db.execute(text("SELECT count(*) FROM dcab.invoices WHERE user_id = :u AND status = 'open'"),
                           {"u": user_id}).scalar_one()
+    nxt = db.execute(text("""SELECT e.slug, e.title, e.starts_at, r.status, r.ticket_code
+                             FROM dcab.event_registrations r JOIN dcab.events e ON e.id = r.event_id
+                             WHERE r.user_id = :u AND r.status IN ('confirmed', 'pending_payment')
+                               AND e.ends_at >= now() AND e.status = 'published'
+                             ORDER BY e.starts_at LIMIT 1"""), {"u": user_id}).mappings().first()  # BE-07
     return {"member_no": m["member_no"], "full_name": m["display_name"], "category": m["category_name"],
             "status": m["status"], "joined_on": m["joined_on"], "valid_until": m["valid_until"],
-            "days_left": days_left(m["valid_until"]), "unread_notifications": unread, "open_invoices": open_inv}
+            "days_left": days_left(m["valid_until"]), "unread_notifications": unread, "open_invoices": open_inv,
+            "next_event": dict(nxt) if nxt else None}
 
 
 def _apply_changes(db: Session, m, fields: dict) -> dict:

@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import api_base, CurrentUser, client_ip, require_roles
 from ..db import get_db
 from ..schemas.applications import Division
 from ..schemas.members import (AdminChangeRequest, AdminMemberDetail, AdminMemberPage, AdminMemberPatch,
@@ -19,7 +19,7 @@ admin = require_roles("admin")
 
 
 def _base(request: Request) -> str:
-    return str(request.base_url).rstrip("/")
+    return api_base(request)
 
 
 @router.get("/members", response_model=AdminMemberPage, dependencies=[Depends(reader)])

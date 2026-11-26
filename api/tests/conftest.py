@@ -276,3 +276,48 @@ def open_invoice(db, signed_in):
                          {"u": uid, "t": total}).mappings().one()
         return dict(inv), headers, uid
     return make
+
+
+# --- BE-07: events and courses made by SQL inside the test transaction ---------------------------------------------
+
+@pytest.fixture()
+def make_event(db):
+    import secrets as _s
+
+    def make(*, audience="public", fee_member=0, fee_public=0, capacity=None, status="published", starts_in_hours=72,
+             hours=3, mode="in_person", featured=False, title=None):
+        slug = f"test-event-{_s.token_hex(5)}"
+        row = db.execute(text("""
+            INSERT INTO dcab.events (slug, title, summary, kind, audience, mode, venue_name, city, online_url,
+                                     starts_at, ends_at, capacity, fee_member_poisha, fee_public_poisha, is_featured,
+                                     status, published_at)
+            VALUES (:slug, :title, 'A test event', 'seminar', :aud, :mode,
+                    CASE WHEN :mode = 'online' THEN NULL ELSE 'Test Hall' END, 'Dhaka',
+                    CASE WHEN :mode = 'in_person' THEN NULL ELSE 'https://meet.example/secret-room' END,
+                    now() + make_interval(hours => :start), now() + make_interval(hours => :start + :h),
+                    :cap, :fm, CASE WHEN :aud = 'public' THEN CAST(:fp AS bigint) END, :feat, :st,
+                    CASE WHEN :st <> 'draft' THEN now() END)
+            RETURNING id, slug, title"""),
+            {"slug": slug, "title": title or f"Test event {slug[-10:]}", "aud": audience, "mode": mode,
+             "start": starts_in_hours, "h": hours, "cap": capacity, "fm": fee_member, "fp": fee_public,
+             "feat": featured, "st": status}).mappings().one()
+        return dict(row)
+    return make
+
+
+@pytest.fixture()
+def make_course(db):
+    import secrets as _s
+
+    def make(*, fee_member=0, fee_public=0, capacity=None, cpd=5, status="published"):
+        slug = f"test-course-{_s.token_hex(5)}"
+        row = db.execute(text("""
+            INSERT INTO dcab.training_courses (slug, title, cpd_points, mode, starts_on, capacity, fee_member_poisha,
+                                               fee_public_poisha, status, published_at)
+            VALUES (:slug, :title, :cpd, 'online', (now() + interval '10 days')::date, :cap, :fm, :fp, :st,
+                    CASE WHEN :st <> 'draft' THEN now() END)
+            RETURNING id, slug, title"""),
+            {"slug": slug, "title": f"Test course {slug[-10:]}", "cpd": cpd, "cap": capacity, "fm": fee_member,
+             "fp": fee_public, "st": status}).mappings().one()
+        return dict(row)
+    return make

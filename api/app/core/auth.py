@@ -69,6 +69,12 @@ def origin_exempt(path: str) -> bool:
     return path in ORIGIN_EXEMPT_PATHS
 
 
+def api_base(request: Request) -> str:
+    """Absolute base for links to this API's files (photos, covers). API_PUBLIC_URL when set (behind
+    the host's proxy request.base_url may say http or an internal name), else the request's own."""
+    return (os.environ.get("API_PUBLIC_URL") or str(request.base_url)).rstrip("/")
+
+
 def origin_allowed(origin: str) -> bool:
     return origin in CORS_ORIGINS or (bool(PUBLIC_BASE_URL) and origin == PUBLIC_BASE_URL)
 

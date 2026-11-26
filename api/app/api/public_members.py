@@ -13,7 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..core import ratelimit, storage
-from ..core.auth import client_ip
+from ..core.auth import api_base, client_ip
 from ..core.errors import AppError
 from ..core.pagination import like_contains, offset
 from ..db import get_db
@@ -38,7 +38,7 @@ def _limit(request: Request, bucket: str = "public", per_minute: int = 60) -> No
 
 
 def _base(request: Request) -> str:
-    return str(request.base_url).rstrip("/")
+    return api_base(request)
 
 
 @router.get("/membership/stats", response_model=Stats)
