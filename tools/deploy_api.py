@@ -1,4 +1,4 @@
-"""Deploy D:\\DCAB\\api (Django) to the Python app on api.dcaban.org.
+"""Deploy D:\\DCAB\\api (FastAPI) to the Python app on api.dcaban.org.
 
 usage: python tools/deploy_api.py [--create] [--env] [--pip] [--migrate]
 """
@@ -32,6 +32,10 @@ def env_vars(c):
         "CORS_ORIGINS": "https://dcaban.org,https://www.dcaban.org,http://localhost:3000",
         "PG_DB": e["PG_DB"], "PG_USER": e["PG_USER"], "PG_PASS": e["PG_PASS"],
         "PG_HOST": "localhost",
+        "SITE_URL": "https://dcaban.org",
+        "MEDIA_BASE_URL": "https://dcaban.org/media",
+        "SESSION_COOKIE_DOMAIN": ".dcaban.org",
+        "SESSION_COOKIE_SECURE": "1",
     }
 
 
