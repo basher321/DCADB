@@ -5,6 +5,14 @@
 Run by the owner in a terminal, never by a script or by Claude Code: it refuses when stdin is
 not a terminal. The password is typed twice without echo, checked against the password rules,
 and stored only as an argon2id hash. Refuses if any super_admin already exists.
+
+    python -m app.cli promote-first-super-admin --email <email>
+
+Host adaptation (this cPanel host has no terminal): the owner first registers on the website
+with their own password, which only their browser ever sees; this command then makes that one
+account the first super admin (active, email verified). It asks for no password, so it may be
+run through the cPanel runner (api/jobs/promote_first_super_admin.py). Refuses if any
+super_admin already exists.
 """
 import argparse
 import getpass
@@ -80,15 +88,63 @@ def create_super_admin(email: str, name: str) -> int:
     return 0
 
 
+class Refused(Exception):
+    pass
+
+
+def promote_first_super_admin(db, email: str) -> None:
+    """Make an existing, not archived or suspended account the first super admin. The caller
+    commits. Raises Refused with a plain reason."""
+    from sqlalchemy import text
+
+    from .services.audit import write_audit
+
+    db.execute(text("LOCK TABLE dcab.users IN SHARE ROW EXCLUSIVE MODE"))
+    if db.execute(text("SELECT 1 FROM dcab.users WHERE role = 'super_admin' LIMIT 1")).first():
+        raise Refused("a super admin already exists")
+    u = db.execute(text("SELECT id, role, status FROM dcab.users WHERE lower(email) = lower(:e)"),
+                   {"e": (email or "").strip()}).mappings().first()
+    if u is None:
+        raise Refused("no account uses this email; register on the website first")
+    if u["status"] not in ("pending_verification", "active"):
+        raise Refused(f"the account is {u['status']}")
+    db.execute(text("""UPDATE dcab.users SET role = 'super_admin', status = 'active',
+                       email_verified_at = COALESCE(email_verified_at, now()),
+                       failed_login_count = 0, locked_until = NULL WHERE id = :id"""), {"id": u["id"]})
+    write_audit(db, "user.super_admin_created", "First super admin made from a registered account by server command",
+                None, None, None, details={"from_role": u["role"], "from_status": u["status"]}, entity_id=u["id"])
+
+
+def run_promote(email: str) -> int:
+    _load_server_env()
+    from .db import SessionLocal
+
+    with SessionLocal() as db:
+        try:
+            promote_first_super_admin(db, email)
+        except Refused as e:
+            db.rollback()
+            print(f"refused: {e}", file=sys.stderr)
+            return 3
+        db.commit()
+    print(f"Super admin created: {email.strip()}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("create-super-admin", help="create the first super admin (asks for the password)")
     p.add_argument("--email", required=True)
     p.add_argument("--name", required=True)
+    p2 = sub.add_parser("promote-first-super-admin",
+                        help="make an account registered on the website the first super admin")
+    p2.add_argument("--email", required=True)
     args = parser.parse_args(argv)
     if args.command == "create-super-admin":
         return create_super_admin(args.email, args.name)
+    if args.command == "promote-first-super-admin":
+        return run_promote(args.email)
     return 2
 
 

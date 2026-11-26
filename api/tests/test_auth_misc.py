@@ -104,3 +104,25 @@ def test_login_logs_contain_no_password_or_cookie(client, make_user):
     token = client.cookies["dcab_session"]
     for secret in (password, "Wrong-Password-9", token, "$argon2id$"):
         assert secret not in out
+
+
+def test_promote_first_super_admin(db, make_user):
+    """Host adaptation of step 8: an account registered on the website becomes the first super
+    admin; refused while any super admin exists. Existing super admins in staging are demoted
+    only inside this rolled-back transaction."""
+    import pytest
+
+    from app.cli import Refused, promote_first_super_admin
+
+    uid, email, _ = make_user(status="pending_verification", verified=False)
+    db.execute(text("UPDATE dcab.users SET role = 'admin' WHERE role = 'super_admin'"))
+    promote_first_super_admin(db, email.upper())
+    u = db.execute(text("SELECT role, status, email_verified_at FROM dcab.users WHERE id = :u"), {"u": uid}).one()
+    assert u.role == "super_admin" and u.status == "active" and u.email_verified_at is not None
+    row = db.execute(text("""SELECT actor_user_id, details FROM dcab.audit_logs
+                             WHERE entity_id = :u AND action = 'user.super_admin_created'"""), {"u": uid}).one()
+    assert row.actor_user_id is None and row.details["from_status"] == "pending_verification"
+
+    _, other, _ = make_user()
+    with pytest.raises(Refused, match="already exists"):
+        promote_first_super_admin(db, other)
