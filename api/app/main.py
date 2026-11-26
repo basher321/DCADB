@@ -4,8 +4,9 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from .auth import router as auth_router
+from .api.auth import router as auth_router
 from .core import errors
+from .core.auth import origin_allowed
 from .core import logging as dcab_logging
 from .core.request_id import RequestContextMiddleware
 from .health import router as health_router
@@ -28,12 +29,13 @@ errors.install(app)
 @app.middleware("http")
 async def reject_foreign_origins(request: Request, call_next):
     """Cross-site request forgery guard: a browser sends Origin on every POST/PUT/PATCH/DELETE.
-    If it is present it must be one of our own sites. (Requests without Origin, such as server
-    to server calls, carry no browser cookies of a victim and pass.)"""
+    If it is present it must be one of our own sites (CORS_ORIGINS or PUBLIC_BASE_URL), else
+    403 bad_origin. (Requests without Origin, such as server to server calls, carry no browser
+    cookies of a victim and pass.)"""
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         origin = request.headers.get("origin")
-        if origin and origin not in ALLOWED_ORIGINS:
-            return errors.error_response(403, "forbidden", "This request came from an unknown site.")
+        if origin and not origin_allowed(origin):
+            return errors.error_response(403, "bad_origin", "This request came from an unknown site.")
     return await call_next(request)
 
 

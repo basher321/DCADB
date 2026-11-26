@@ -23,6 +23,7 @@ BEGIN
     ('outbound_messages','next_attempt_at',tz), ('outbound_messages','sent_at',tz),
     ('outbound_messages','provider_message_id','text'), ('outbound_messages','last_error','text'),
     ('outbound_messages','created_at',tz), ('outbound_messages','updated_at',tz),
+    ('outbound_messages','payload','jsonb'), ('outbound_messages','is_mandatory','boolean'),  -- DB-11
     ('contact_messages','id','uuid'), ('contact_messages','name','text'), ('contact_messages','email','text'),
     ('contact_messages','phone','text'), ('contact_messages','subject','text'), ('contact_messages','message','text'),
     ('contact_messages','status','text'), ('contact_messages','assigned_to','uuid'), ('contact_messages','replied_at',tz),

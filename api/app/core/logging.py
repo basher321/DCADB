@@ -13,7 +13,8 @@ from datetime import datetime, timezone
 
 from .request_id import current_request_id
 
-SENSITIVE_KEY = re.compile(r"password|passwd|token|secret|cookie|authorization|database_url|api_key|store_pass",
+SENSITIVE_KEY = re.compile(r"password|passwd|token|secret|cookie|authorization|database_url|api_key|store_pass"
+                           r"|link_enc|dcab_session",
                            re.IGNORECASE)
 SENSITIVE_TEXT = [
     re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/@:]+:[^\s/@]+@\S+", re.IGNORECASE),  # scheme://user:pw@host...

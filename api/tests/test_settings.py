@@ -8,7 +8,8 @@ from app.mailer import send_queued
 
 
 def signed_in(db, role: str) -> dict:
-    """Create a user with this role and a session; return the Authorization header."""
+    """Create a user with this role and a session; return the session cookie header (BE-02:
+    sessions are cookie-only)."""
     email = f"{role}.{secrets.token_hex(4)}@example.com"
     uid = db.execute(text("""INSERT INTO dcab.users (email, full_name, password_hash, role, status, email_verified_at)
                              VALUES (:e, :n, '$argon2id$v=19$m=65536,t=3,p=4$dGVzdHNhbHQ$dGVzdGhhc2g', :r, 'active', now())
@@ -17,7 +18,7 @@ def signed_in(db, role: str) -> dict:
     db.execute(text("""INSERT INTO dcab.user_sessions (user_id, token_hash, expires_at)
                        VALUES (:u, :h, now() + interval '1 day')"""),
                {"u": uid, "h": hashlib.sha256(token.encode()).hexdigest()})
-    return {"Authorization": f"Bearer {token}"}
+    return {"Cookie": f"dcab_session={token}"}
 
 
 def test_only_super_admin_sees_integration_settings(client, db):

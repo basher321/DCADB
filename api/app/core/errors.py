@@ -18,9 +18,10 @@ DEFAULT_MESSAGES = {404: "Not found.", 405: "This method is not allowed here.", 
 
 
 class AppError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400, details: dict | list | None = None):
+    def __init__(self, code: str, message: str, status: int = 400, details: dict | list | None = None,
+                 headers: dict | None = None):
         super().__init__(message)
-        self.code, self.message, self.status, self.details = code, message, status, details
+        self.code, self.message, self.status, self.details, self.headers = code, message, status, details, headers
 
 
 def error_body(code: str, message: str, details=None) -> dict:
@@ -42,7 +43,7 @@ def _sentence(text: str) -> str:
 def install(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(request: Request, exc: AppError):
-        return error_response(exc.status, exc.code, _sentence(exc.message), exc.details)
+        return error_response(exc.status, exc.code, _sentence(exc.message), exc.details, headers=exc.headers)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException):

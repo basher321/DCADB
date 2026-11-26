@@ -16,8 +16,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from .auth import CurrentUser, audit, client_ip, require_roles
+from .core.auth import CurrentUser, client_ip, require_roles
 from .db import get_db
+from .services.audit import write_audit as audit
 
 router = APIRouter(prefix="/v1/admin", tags=["admin settings"])
 

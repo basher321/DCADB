@@ -118,7 +118,7 @@ export function ResetForm() {
         e.preventDefault();
         f.run(async () => {
           if (password !== again) throw new Error("The two passwords are not the same.");
-          await api("/v1/auth/password/reset", { method: "POST", json: { token: queryParam("token"), password } });
+          await api("/v1/auth/password/reset", { method: "POST", json: { token: queryParam("token"), new_password: password } });
           setDone(true);
           return "Your password is set. You can sign in now.";
         });

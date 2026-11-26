@@ -32,10 +32,12 @@ def env_vars(c):
         "CORS_ORIGINS": "https://dcaban.org,https://www.dcaban.org,http://localhost:3000",
         "PG_DB": e["PG_DB"], "PG_USER": e["PG_USER"], "PG_PASS": e["PG_PASS"],
         "PG_HOST": "localhost",
-        "SITE_URL": "https://dcaban.org",
+        "PUBLIC_BASE_URL": "https://dcaban.org",   # only used to build links in emails
         "MEDIA_BASE_URL": "https://dcaban.org/media",
         "SESSION_COOKIE_DOMAIN": ".dcaban.org",
-        "SESSION_COOKIE_SECURE": "1",
+        "COOKIE_SECURE": "1",
+        "SESSION_DAYS": "7",
+        "OUTBOX_LINK_KEY": e["OUTBOX_LINK_KEY"],  # Fernet key; the owner puts it in .deploy.env
         "APP_ENCRYPTION_KEY": e["APP_ENCRYPTION_KEY"],
         "DCAB_ENV": "production",
         "DCAB_EXPECTED_DB": e["PG_DB"],     # every connection is refused if it is not this database

@@ -33,14 +33,16 @@ export type Me = {
   id: string;
   email: string;
   full_name: string;
+  phone: string | null;
   role: "member" | "content_editor" | "finance" | "admin" | "super_admin";
-  member: { member_no: string; status: string; valid_until: string | null; category_name: string } | null;
+  status: "pending_verification" | "active" | "suspended" | "archived";
+  email_verified_at: string | null;
 };
 
 /** The signed-in user, or null when signed out. */
 export async function getMe(): Promise<Me | null> {
   try {
-    return await api<Me>("/v1/auth/me");
+    return (await api<{ user: Me }>("/v1/auth/me")).user;
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return null;
     throw e;

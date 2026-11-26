@@ -85,7 +85,7 @@ def test_app_error_and_validation_error(client):
 
 
 def test_existing_errors_use_the_shape(client):
-    assert is_error_shape(client.get("/v1/auth/me").json(), "not_authenticated")
+    assert is_error_shape(client.get("/v1/auth/me").json(), "not_signed_in")
     assert is_error_shape(client.get("/v1/public/pages/no-such-page").json(), "not_found")
 
 

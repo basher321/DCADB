@@ -13,6 +13,7 @@ from email.utils import formataddr, make_msgid
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from .core.security import decrypt_link
 from .settings_admin import get_settings
 
 MAX_ATTEMPTS = 5
@@ -58,6 +59,23 @@ def _send(s: dict, to: str, subject: str, body: str) -> str:
     return msg["Message-ID"]
 
 
+class LinkNotReadable(Exception):
+    pass
+
+
+def _body_with_link(body: str, payload: dict | None) -> str:
+    """Put the one-time link into the body in memory, just before sending (DB-11 / BE-02).
+    The decrypted link is never written back to the database or logged."""
+    link_enc = (payload or {}).get("link_enc")
+    if not link_enc or "{link}" not in body:
+        return body
+    try:
+        link = decrypt_link(link_enc)
+    except Exception:
+        raise LinkNotReadable("link could not be decrypted") from None
+    return body.replace("{link}", link)
+
+
 def send_now(db: Session, to: str, subject: str, body: str) -> str:
     return _send(_config(db), to, subject, body)
 
@@ -68,17 +86,21 @@ def send_queued(db: Session, limit: int = 50) -> dict:
         s = _config(db)
     except MailNotConfigured:
         return {"sent": 0, "failed": 0, "skipped": "mail not configured"}
-    rows = db.execute(text("""SELECT id, to_address, subject, body, attempts FROM dcab.outbound_messages
+    rows = db.execute(text("""SELECT id, to_address, subject, body, payload, attempts FROM dcab.outbound_messages
                               WHERE channel = 'email' AND status = 'queued' AND next_attempt_at <= now()
                               ORDER BY next_attempt_at LIMIT :n FOR UPDATE SKIP LOCKED"""), {"n": limit}).mappings().all()
     sent = failed = 0
     for r in rows:
         try:
-            mid = _send(s, r["to_address"], r["subject"], r["body"])
+            mid = _send(s, r["to_address"], r["subject"], _body_with_link(r["body"], r["payload"]))
             db.execute(text("""UPDATE dcab.outbound_messages SET status = 'sent', sent_at = now(),
                                attempts = attempts + 1, provider_message_id = :mid, last_error = NULL WHERE id = :id"""),
                        {"mid": mid[:120], "id": r["id"]})
             sent += 1
+        except LinkNotReadable as e:
+            db.execute(text("""UPDATE dcab.outbound_messages SET attempts = attempts + 1, last_error = :err,
+                               status = 'failed' WHERE id = :id"""), {"err": str(e), "id": r["id"]})
+            failed += 1
         except Exception as e:
             attempts = r["attempts"] + 1
             give_up = attempts >= MAX_ATTEMPTS
