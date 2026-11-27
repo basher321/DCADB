@@ -47,6 +47,11 @@ function chipHref(c: string, role: string): string | null {
     Engagement: `${API_URL}/v1/admin/reports/engagement.csv?${range}`,
     "Financial reports": `${API_URL}/v1/admin/reports/revenue.csv?${range}`,
   };
+  if (role === "admin" || role === "super_admin" || role === "content_editor") {
+    map["Executive committee"] = "/admin/committees";
+    map["Sub committees"] = "/admin/committees";
+    map["Divisional committees"] = "/admin/committees";
+  }
   if (role === "admin" || role === "super_admin") {
     map["Admin roles"] = "/admin/users";
     map["Staff permissions"] = "/admin/users";
