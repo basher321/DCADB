@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { toast, ToastButton } from "@/components/toast";
-import { demo, useDemo } from "@/lib/demo-store";
+import { API_URL, api, getMe, type Me } from "@/lib/api";
 
 const MODS: [string, string[]][] = [
   ["Membership management", ["Applications", "Member database", "Categories", "Renewals and verification"]],
@@ -13,23 +15,116 @@ const MODS: [string, string[]][] = [
   ["Reports and analytics", ["Growth", "Revenue", "Engagement"]],
   ["System settings", ["Branding", "Integrations", "Security"]],
 ];
-const REVENUE = [22, 28, 25, 34, 31, 42, 38, 46];
+
+type Dash = {
+  members?: { active_members: number; pending_applications: { total: number }; expiring_in_30_days: number };
+  money?: { revenue_this_month: { net_display: string }; last_months: { month: string; net_poisha: number }[]; payments_pending_verification: number };
+  events?: { signups_this_month: number };
+  activity?: { items: { id: string; occurred_at: string; summary: string; actor: { full_name: string } | null }[] };
+  inbox?: { new_messages: number };
+};
+type Row = { id: string; application_no: string; full_name: string; category_name: string; status: string; documents: string; payment: string };
+
+const DHAKA = { timeZone: "Asia/Dhaka" } as const;
+const ago = (iso: string) => new Date(iso).toLocaleString("en-GB", { ...DHAKA, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function lastYear() {
+  const to = new Date();
+  const from = new Date(to);
+  from.setFullYear(to.getFullYear() - 1);
+  const f = (x: Date) => x.toISOString().slice(0, 10);
+  return `from=${f(from)}&to=${f(to)}`;
+}
+
+/** Chips that lead somewhere real; the rest keep the reference's placeholder behaviour. */
+function chipHref(c: string, role: string): string | null {
+  const range = lastYear();
+  const map: Record<string, string> = {
+    Applications: "#applications",
+    "Audit logs": "#audit",
+    Growth: `${API_URL}/v1/admin/reports/membership-growth.csv?${range}`,
+    Revenue: `${API_URL}/v1/admin/reports/revenue.csv?${range}`,
+    Engagement: `${API_URL}/v1/admin/reports/engagement.csv?${range}`,
+    "Financial reports": `${API_URL}/v1/admin/reports/revenue.csv?${range}`,
+  };
+  if (role === "super_admin") {
+    map.Branding = "/admin/settings";
+    map.Integrations = "/admin/settings";
+  }
+  return map[c] || null;
+}
 
 export function AdminDashboard() {
-  const { apps, logs, counts } = useDemo();
-  const total = counts.life + counts.pro + counts.gen;
-  const decide = (i: number, ok: boolean) => {
-    const a = demo.decide(i, ok);
-    toast(ok ? `${a.name} approved. Now visible in the member directory` : `${a.name} rejected. Notification sent`);
+  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  const [dash, setDash] = useState<Dash | null>(null);
+  const [apps, setApps] = useState<Row[] | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const m = await getMe().catch(() => null);
+    setMe(m);
+    if (!m || m.role === "member") return;
+    try {
+      setDash(await api<Dash>("/v1/admin/dashboard"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load the dashboard");
+    }
+    if (m.role === "admin" || m.role === "super_admin") {
+      const r = await api<{ items: Row[] }>("/v1/admin/applications?status=under_review&limit=20").catch(() => ({ items: [] }));
+      setApps(r.items);
+    }
+  }, []);
+  useEffect(() => {
+    // load() awaits the API before it sets any state
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  const decide = async (a: Row, ok: boolean) => {
+    try {
+      if (ok) {
+        await api(`/v1/admin/applications/${a.id}/approve`, { method: "POST", json: { note: null } });
+        toast(`${a.full_name} approved. Now visible in the member directory`);
+      } else {
+        const note = window.prompt(`Reason for rejecting ${a.full_name} (sent to the applicant):`);
+        if (!note || note.trim().length < 5) return toast("Rejection needs a reason of at least 5 characters");
+        await api(`/v1/admin/applications/${a.id}/reject`, { method: "POST", json: { note: note.trim() } });
+        toast(`${a.full_name} rejected. Notification sent`);
+      }
+      load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not save the decision");
+    }
   };
+
+  if (me === undefined) return <div className="card">Loading…</div>;
+  if (!me || me.role === "member")
+    return (
+      <div className="card">
+        {me ? "This page is for DCAB staff." : "Please sign in with a staff account."}{" "}
+        {!me && <Link href="/login?next=/admin">Sign in</Link>}
+      </div>
+    );
+
+  const months = dash?.money?.last_months || [];
+  const max = Math.max(1, ...months.map((x) => Math.abs(x.net_poisha)));
   const stats: [string, string | number][] = [
-    ["Active members", total.toLocaleString("en-US")],
-    ["Pending", apps.length],
-    ["Revenue this month", "৳4.2L"],
-    ["Event sign-ups", "212"],
+    ["Active members", dash?.members ? dash.members.active_members.toLocaleString("en-US") : "—"],
+    ["Pending", dash?.members ? dash.members.pending_applications.total : "—"],
+    ["Revenue this month", dash?.money ? dash.money.revenue_this_month.net_display : "—"],
+    ["Event sign-ups", dash?.events ? dash.events.signups_this_month : "—"],
   ];
+
   return (
     <>
+      {error && <p className="err">{error}</p>}
+      {me.role === "super_admin" && (
+        <p style={{ marginBottom: 12 }}>
+          <Link className="btn ghost" href="/admin/settings">
+            Settings: brand, signature, payments, mail and AI assistant
+          </Link>
+        </p>
+      )}
       <div className="grid g4">
         {stats.map(([l, v]) => (
           <div className="card" key={l}>
@@ -40,25 +135,28 @@ export function AdminDashboard() {
       </div>
 
       <div className="grid g2" style={{ marginTop: 16 }}>
-        <div className="card">
+        <div className="card" id="applications">
           <h3>Pending applications</h3>
           <table>
             <tbody>
-              {apps.length ? (
-                apps.map((a, i) => (
-                  <tr key={a.name + i}>
+              {apps === null ? (
+                <tr>
+                  <td className="mute">Applications are reviewed by admins.</td>
+                </tr>
+              ) : apps.length ? (
+                apps.map((a) => (
+                  <tr key={a.id}>
                     <td>
-                      <b>{a.name}</b>
+                      <b>{a.full_name}</b>
                       <div className="mute" style={{ fontSize: 13 }}>
-                        {a.plan} · {a.docs} · {a.payment}
-                        {a.profession ? ` · ${a.profession}, ${a.city}` : ""}
+                        {a.application_no} · {a.category_name} · {a.documents} · {a.payment}
                       </div>
                     </td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      <button type="button" className="mini ok" onClick={() => decide(i, true)}>
+                      <button type="button" className="mini ok" onClick={() => decide(a, true)}>
                         Approve
                       </button>{" "}
-                      <button type="button" className="mini no" onClick={() => decide(i, false)}>
+                      <button type="button" className="mini no" onClick={() => decide(a, false)}>
                         Reject
                       </button>
                     </td>
@@ -73,17 +171,27 @@ export function AdminDashboard() {
           </table>
         </div>
         <div className="card">
-          <h3>Monthly revenue (৳ thousand)</h3>
-          <svg viewBox="0 0 300 150" width="100%" role="img" aria-label="Revenue by month">
-            {REVENUE.map((v, i) => (
-              <g key={i}>
-                <rect x={i * 36 + 8} y={140 - v * 2.7} width="24" height={v * 2.7} rx="7" fill={i === 7 ? "var(--g)" : "var(--s2)"} />
-                <text x={i * 36 + 20} y={134 - v * 2.7} textAnchor="middle" fontSize="9" fill="var(--mute)">
-                  {v}
-                </text>
-              </g>
-            ))}
-          </svg>
+          <h3>Monthly revenue (net)</h3>
+          {months.length ? (
+            <svg viewBox="0 0 300 150" width="100%" role="img" aria-label="Revenue by month">
+              {months.map((x, i) => {
+                const h = (Math.abs(x.net_poisha) / max) * 110;
+                return (
+                  <g key={x.month}>
+                    <rect x={i * 36 + 8} y={140 - h} width="24" height={Math.max(h, 1)} rx="7" fill={i === months.length - 1 ? "var(--g)" : "var(--s2)"} />
+                    <text x={i * 36 + 20} y={150} textAnchor="middle" fontSize="8" fill="var(--mute)">
+                      {x.month.slice(5)}
+                    </text>
+                    <text x={i * 36 + 20} y={134 - h} textAnchor="middle" fontSize="8" fill="var(--mute)">
+                      {Math.round(x.net_poisha / 100000)}k
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          ) : (
+            <p className="mute">Shown to admins and finance.</p>
+          )}
         </div>
       </div>
 
@@ -94,30 +202,35 @@ export function AdminDashboard() {
             <div className="card sm" key={m}>
               <b>{m}</b>
               <div className="chips">
-                {items.map((c) =>
-                  c === "Integrations" ? (
-                    <a key={c} href="/admin/settings" className="chip">
+                {items.map((c) => {
+                  const href = chipHref(c, me.role);
+                  return href ? (
+                    <a key={c} href={href} className="chip" target={href.startsWith("http") ? "_blank" : undefined} rel="noopener">
                       {c}
                     </a>
                   ) : (
-                    <ToastButton key={c} msg={`${c} opened`} className="chip">
+                    <ToastButton key={c} msg={`${c}: managed by DCAB staff through the admin API`} className="chip">
                       {c}
                     </ToastButton>
-                  ),
-                )}
+                  );
+                })}
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      <div className="card" style={{ marginTop: 16 }}>
+      <div className="card" style={{ marginTop: 16 }} id="audit">
         <h3>Audit log</h3>
-        {logs.map((l, i) => (
-          <div key={i} className="mute" style={{ padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 14 }}>
-            {l}
-          </div>
-        ))}
+        {dash?.activity?.items.length ? (
+          dash.activity.items.map((l) => (
+            <div key={l.id} className="mute" style={{ padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 14 }}>
+              {l.summary} · {l.actor?.full_name || "system"} · {ago(l.occurred_at)}
+            </div>
+          ))
+        ) : (
+          <p className="mute">Recent changes appear here for admins.</p>
+        )}
       </div>
     </>
   );

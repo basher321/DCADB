@@ -3,9 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { api, getMe, type Me } from "@/lib/api";
 import { NAV } from "@/lib/data";
 
-export function Header() {
+export function Header({ logo = "/logo.png" }: { logo?: string }) {
+  const [me, setMe] = useState<Me | null>(null);
+  useEffect(() => {
+    getMe().then(setMe).catch(() => setMe(null));
+  }, []);
   const [navOpen, setNavOpen] = useState(false);
   const [acctOpen, setAcctOpen] = useState(false);
   const acct = useRef<HTMLDivElement>(null);
@@ -13,6 +18,7 @@ export function Header() {
 
   // Close menus on navigation.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- closing menus is the intended effect of navigation
     setNavOpen(false);
     setAcctOpen(false);
   }, [pathname]);
@@ -33,7 +39,7 @@ export function Header() {
   return (
     <header>
       <Link className="logo" href="/" aria-label="Bangladesh Data Center Association — Home">
-        <img src="/logo.png" alt="Bangladesh Data Center Association" />
+        <img src={logo} alt="Bangladesh Data Center Association" />
       </Link>
       <button className="burger" aria-label="Menu" onClick={() => setNavOpen((o) => !o)}>
         ☰
@@ -71,12 +77,47 @@ export function Header() {
           </svg>
         </button>
         <div className="ua-menu" role="menu">
-          <Link className="g" href="/apply" role="menuitem">
-            Join now
-          </Link>
-          <Link href="/member" role="menuitem">
-            Member login
-          </Link>
+          {me ? (
+            <>
+              <span className="mute" style={{ display: "block", padding: "6px 12px", fontSize: 13 }}>
+                {me.full_name}
+              </span>
+              {me.role === "member" ? (
+                <Link className="g" href="/member" role="menuitem">
+                  My portal
+                </Link>
+              ) : (
+                <Link className="g" href="/admin" role="menuitem">
+                  Admin portal
+                </Link>
+              )}
+              {me.role === "super_admin" && (
+                <Link href="/admin/settings" role="menuitem">
+                  Settings
+                </Link>
+              )}
+              <a
+                href="#"
+                role="menuitem"
+                onClick={async (e) => {
+                  e.preventDefault();
+                  await api("/v1/auth/logout", { method: "POST" }).catch(() => null);
+                  window.location.href = "/";
+                }}
+              >
+                Sign out
+              </a>
+            </>
+          ) : (
+            <>
+              <Link className="g" href="/apply" role="menuitem">
+                Join now
+              </Link>
+              <Link href="/login" role="menuitem">
+                Member login
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>

@@ -1,10 +1,29 @@
 import Link from "next/link";
 import { ORGS } from "@/lib/data";
+import { abs, getPartnerOrg } from "@/lib/live";
 import { PageHead } from "./sections";
 
-/** Partner organization page (CAB / BITPFC). Empty fields are hidden. */
-export function OrgPage({ k }: { k: keyof typeof ORGS }) {
-  const o = ORGS[k];
+const BG: Record<string, string> = {
+  navy: "linear-gradient(135deg,#1c2f66,#2d6ab0)",
+  green: "linear-gradient(135deg,#0f4d44,#3aa38f)",
+  amber: "linear-gradient(135deg,#8a4b12,#f0a73a)",
+};
+
+/** Partner organization page (CAB / BITPFC) from the API; empty fields are hidden. */
+export async function OrgPage({ k }: { k: keyof typeof ORGS }) {
+  const api = await getPartnerOrg(k);
+  const local = ORGS[k];
+  const o = api
+    ? {
+        name: api.name,
+        icon: api.icon || local.icon,
+        bg: BG[api.accent] || local.bg,
+        img: abs(api.image_url) || undefined,
+        short: api.short_text,
+        facts: (api.facts as { label?: string; value?: string }[]).map((f) => [f.label || "", f.value || ""] as [string, string]),
+        url: api.website_url || undefined,
+      }
+    : local;
   return (
     <>
       <PageHead title={o.name} sub="Partner organization of DCAB" />

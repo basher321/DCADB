@@ -36,9 +36,24 @@ export function PseudoQR({ seed }: { seed: string }) {
   );
 }
 
-export function IdCard({ big = false }: { big?: boolean }) {
+/** The home page shows a sample card; the member portal passes the real digital ID (with its QR SVG). */
+export function IdCard({
+  big = false,
+  name = "Your name",
+  memberNo = "DCAB-2026-00001",
+  category = "Your category",
+  status = "Sample digital ID",
+  qrSvg,
+}: {
+  big?: boolean;
+  name?: string;
+  memberNo?: string;
+  category?: string;
+  status?: string;
+  qrSvg?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
-  const id = "NA-2026-0142";
+  const id = memberNo;
   return (
     <div
       className="idcard"
@@ -53,20 +68,20 @@ export function IdCard({ big = false }: { big?: boolean }) {
       <div className="row">
         <div>
           <small>Member</small>
-          <b>Tahmina Akter</b>
+          <b>{name}</b>
           <small style={{ marginTop: 12 }}>Member ID</small>
           <b>{id}</b>
         </div>
         <div className="qr" style={big ? { width: 130, height: 130 } : undefined}>
-          <PseudoQR seed={id} />
+          {qrSvg ? <span style={{ display: "block", width: "100%", height: "100%" }} dangerouslySetInnerHTML={{ __html: qrSvg }} /> : <PseudoQR seed={id} />}
         </div>
       </div>
       <div className="row" style={{ marginTop: 22, alignItems: "flex-end" }}>
         <div>
           <small>Category</small>
-          <b>Professional</b>
+          <b>{category}</b>
         </div>
-        <span className="tag">Active until Dec 2027</span>
+        <span className="tag">{status}</span>
       </div>
     </div>
   );

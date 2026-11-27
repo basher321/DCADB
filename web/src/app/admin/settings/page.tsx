@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Settings", robots: { index: false } 
 export default function Page() {
   return (
     <>
-      <PageHead title="Settings" sub="Email sending, SSLCommerz and manual payment details. Passwords are stored encrypted and never shown again." />
+      <PageHead title="Settings" sub="Brand, home banners, certificate signature, payments, email and the AI assistant. Passwords and keys are stored encrypted and never shown again." />
       <SettingsForm />
     </>
   );

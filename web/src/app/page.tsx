@@ -2,14 +2,40 @@ import Link from "next/link";
 import { HeroSlider } from "@/components/hero-slider";
 import { IdCard } from "@/components/id-card";
 import { LeadershipGrid } from "@/components/leadership";
-import { EventGrid, MemberBenefits, StatsBar } from "@/components/sections";
+import { Empty, EventGrid, MemberBenefits, StatsBar } from "@/components/sections";
 import { Updates } from "@/components/updates";
-import { EVENTS, NEWS, totalMembers } from "@/lib/data";
+import {
+  fmtDate,
+  getAnnouncements,
+  getCommittees,
+  getEvents,
+  getFeaturedEvents,
+  getLatestUpdates,
+  getLeaders,
+  getSettings,
+  getSlides,
+  getStats,
+  toLeaders,
+  toSlides,
+  toUpdates,
+} from "@/lib/live";
 
-export default function Home() {
+export default async function Home() {
+  const [slides, stats, updates, featured, upcoming, leaders, news, committees, settings] = await Promise.all([
+    getSlides(),
+    getStats(),
+    getLatestUpdates(),
+    getFeaturedEvents(),
+    getEvents("upcoming"),
+    getLeaders(),
+    getAnnouncements(),
+    getCommittees(),
+    getSettings(),
+  ]);
+  const events = (featured.length ? featured : upcoming.items).slice(0, 3);
   return (
     <>
-      <HeroSlider />
+      <HeroSlider slides={toSlides(slides)} />
       <div className="bento" style={{ marginTop: 28 }}>
         <div className="card navy">
           <h1>Join once. Be verified everywhere.</h1>
@@ -24,16 +50,16 @@ export default function Home() {
         <IdCard />
         <div className="card gcard">
           <div>
-            <b>{totalMembers().toLocaleString("en-US")}</b>
+            <b>{stats.total.toLocaleString("en-US")}</b>
             <span>Verified members</span>
           </div>
           <div>
-            <b>14</b>
+            <b>{committees.length}</b>
             <span>Committees</span>
           </div>
           <div>
-            <b>48</b>
-            <span>Events this year</span>
+            <b>{upcoming.total}</b>
+            <span>Upcoming events</span>
           </div>
           <div>
             <b>8</b>
@@ -41,19 +67,19 @@ export default function Home() {
           </div>
         </div>
       </div>
-      <StatsBar />
+      <StatsBar stats={stats} />
 
       <div className="sec">
         <h2>Latest updates</h2>
         <p className="mute" style={{ marginBottom: 16 }}>
           Blogs, videos and posts from the association.
         </p>
-        <Updates />
+        <Updates items={toUpdates(updates)} />
       </div>
 
       <div className="sec">
         <h2>Featured events</h2>
-        <EventGrid events={EVENTS.slice(0, 3)} />
+        <EventGrid events={events} />
       </div>
 
       <div className="sec" style={{ textAlign: "center" }}>
@@ -61,23 +87,27 @@ export default function Home() {
         <p className="mute" style={{ marginBottom: 22 }}>
           The people who guide the association.
         </p>
-        <LeadershipGrid />
+        <LeadershipGrid leaders={toLeaders(leaders)} />
       </div>
 
-      <MemberBenefits />
+      <MemberBenefits benefits={settings["home.member_benefits"]} badge={settings["home.member_benefits_badge"]} />
 
       <div className="sec">
         <h2>Announcements</h2>
-        <div className="card">
-          {NEWS.map((n) => (
-            <div key={n.title} className="row" style={{ padding: "12px 0", borderBottom: "1px solid var(--line)" }}>
-              <span>{n.title}</span>
-              <span className="mute" style={{ whiteSpace: "nowrap" }}>
-                {n.date}
-              </span>
-            </div>
-          ))}
-        </div>
+        {news.length ? (
+          <div className="card">
+            {news.map((n) => (
+              <Link key={n.slug} href={`/news/${n.slug}`} className="row" style={{ padding: "12px 0", borderBottom: "1px solid var(--line)" }}>
+                <span>{n.title}</span>
+                <span className="mute" style={{ whiteSpace: "nowrap" }}>
+                  {fmtDate(n.published_at)}
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <Empty>No announcements yet.</Empty>
+        )}
       </div>
     </>
   );

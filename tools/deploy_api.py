@@ -53,7 +53,7 @@ def env_vars(c):
         "UPLOAD_MAX_BYTES": "5242880",
         "SSLCOMMERZ_SANDBOX": e.get("SSLCOMMERZ_SANDBOX", "true"),  # sandbox until the owner goes live
         "API_PUBLIC_URL": "https://api.dcaban.org",  # SSLCommerz callback addresses
-        "MAIL_MODE": e.get("MAIL_MODE", "off"),   # BE-09: live only in production
+        "MAIL_MODE": e.get("MAIL_MODE", "live"),  # owner 2026-11-27: live in production; mail waits until SMTP is set in Settings
         "MAIL_REDIRECT_TO": e.get("MAIL_REDIRECT_TO", ""),
         "SMS_MODE": "off",
         "APP_ENCRYPTION_KEY": e["APP_ENCRYPTION_KEY"],

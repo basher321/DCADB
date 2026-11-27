@@ -5,6 +5,7 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { PortalSection } from "@/components/sections";
 import { Toast } from "@/components/toast";
+import { abs, getSettings, str } from "@/lib/live";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({ subsets: ["latin"], weight: ["400", "600", "800"], variable: "--font-bricolage" });
@@ -17,14 +18,26 @@ export const metadata: Metadata = {
   icons: { icon: "/favicon.png" },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const s = await getSettings();
+  const logo = abs(str(s, "brand.logo_url")) || "/logo.png";
+  const logoWhite = abs(str(s, "brand.logo_white_url")) || "/logo-white.png";
+  const favicon = abs(str(s, "brand.favicon_url"));
+  const colours = [
+    str(s, "brand.primary_color") && `--o:${str(s, "brand.primary_color")}`,
+    str(s, "brand.accent_color") && `--b:${str(s, "brand.accent_color")}`,
+  ].filter(Boolean);
   return (
     <html lang="en" className={`${bricolage.variable} ${hind.variable}`}>
+      <head>
+        {favicon && <link rel="icon" href={favicon} />}
+        {colours.length > 0 && <style>{`:root{${colours.join(";")}}`}</style>}
+      </head>
       <body>
-        <Header />
+        <Header logo={logo} />
         <main id="app">{children}</main>
-        <PortalSection />
-        <Footer />
+        <PortalSection portals={s["home.portals"]} />
+        <Footer logo={logoWhite} settings={s} />
         <Chat />
         <Toast />
       </body>

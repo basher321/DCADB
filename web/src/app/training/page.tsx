@@ -1,31 +1,33 @@
 import type { Metadata } from "next";
-import { PageHead } from "@/components/sections";
-import { ToastButton } from "@/components/toast";
+import { EnrolButton } from "@/components/actions";
+import { Empty, PageHead } from "@/components/sections";
+import { fmtDate, getCourses } from "@/lib/live";
 
 export const metadata: Metadata = { title: "Training" };
 
-const COURSES = [
-  ["Project management essentials", "12 CPD points", "6 weeks"],
-  ["Ethics and professional conduct", "4 CPD points", "1 day"],
-  ["Data skills for professionals", "10 CPD points", "4 weeks"],
-];
-
-export default function Training() {
+export default async function Training() {
+  const { items } = await getCourses();
   return (
     <>
       <PageHead title="Training" sub="Courses, CPD points and certifications." />
-      <div className="grid g3">
-        {COURSES.map(([name, cpd, len]) => (
-          <div className="card" key={name}>
-            <span className="tag">{cpd}</span>
-            <h3 style={{ margin: "12px 0 4px" }}>{name}</h3>
-            <p className="mute">{len}</p>
-            <ToastButton msg={`Enrolled in ${name}`} style={{ marginTop: 12 }}>
-              Enrol
-            </ToastButton>
-          </div>
-        ))}
-      </div>
+      {items.length ? (
+        <div className="grid g3">
+          {items.map((c) => (
+            <div className="card" key={c.id}>
+              <span className="tag">{c.cpd_points} CPD points</span>
+              <h3 style={{ margin: "12px 0 4px" }}>{c.title}</h3>
+              <p className="mute">
+                {[c.duration_text, c.starts_on && `Starts ${fmtDate(c.starts_on)}`, c.fee_display, c.members_only && "Members only"]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {c.status === "published" && <EnrolButton slug={c.slug} title={c.title} />}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Empty>New courses will be announced here.</Empty>
+      )}
     </>
   );
 }

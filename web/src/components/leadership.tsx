@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LEADERS, initials, type Leader } from "@/lib/data";
+import { initials, type Leader } from "@/lib/data";
 import { Lightbox } from "./lightbox";
 
 const Photo = ({ p }: { p: Leader }) => (
@@ -9,15 +9,12 @@ const Photo = ({ p }: { p: Leader }) => (
 );
 
 /** Leadership pyramid: rows of 1 + 2 + 3 + 4, each with a "View Profile" popup. */
-export function LeadershipGrid() {
+export function LeadershipGrid({ leaders: LEADERS }: { leaders: Leader[] }) {
   const [open, setOpen] = useState<number | null>(null);
-  const rows = [
-    [0, 1],
-    [1, 3],
-    [3, 6],
-    [6, 10],
-  ];
+  const rows: [number, number][] = [];
+  for (let a = 0, size = 1; a < LEADERS.length; a += size, size = Math.min(size + 1, 4)) rows.push([a, a + size]);
   const p = open === null ? null : LEADERS[open];
+  if (!LEADERS.length) return <div className="card empty">The leadership will be announced here.</div>;
   return (
     <>
       {rows.map(([a, b]) => (

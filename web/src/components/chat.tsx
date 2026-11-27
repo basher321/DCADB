@@ -2,15 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// Keyword answers from the prototype. To be replaced by a real assistant via the API.
-const KB: [RegExp, string][] = [
-  [/fee|price|cost|কত/, "Student is ৳500, Professional ৳2,000 and Life member ৳25,000 (one time)."],
-  [/renew/, "Open the Member portal, then Membership, then Renew membership."],
-  [/id|qr|card/, "Your QR digital ID is in the Member portal under Digital ID."],
-  [/event|agm|meeting/, "The next event is the Annual general meeting on 12 Dec in Dhaka."],
-  [/apply|join/, "Use Apply online: account, form, documents, eligibility, payment and review."],
-];
-const FALLBACK = "I can help with fees, renewal, digital ID, events and applications. Which one do you need?";
+import { api } from "@/lib/api";
+
+// Answers come from the DCAB assistant (POST /v1/assistant/ask): keyword answers with live fees and
+// events, and Claude for other questions when the super admin has turned it on.
+const FALLBACK = "Sorry, the assistant is not available right now. Please use the Contact page.";
 
 export function Chat() {
   const [open, setOpen] = useState(false);
@@ -46,8 +42,9 @@ export function Chat() {
             if (!q) return;
             setMsgs((m) => [...m, { u: true, t: q }]);
             setV("");
-            const r = (KB.find((k) => k[0].test(q.toLowerCase())) || [null, FALLBACK])[1];
-            setTimeout(() => setMsgs((m) => [...m, { u: false, t: r }]), 450);
+            api<{ answer: string }>("/v1/assistant/ask", { method: "POST", json: { question: q.slice(0, 500) } })
+              .then((r) => setMsgs((m) => [...m, { u: false, t: r.answer }]))
+              .catch((err) => setMsgs((m) => [...m, { u: false, t: err?.status === 429 ? err.message : FALLBACK }]));
           }}
         >
           <input className="field" placeholder="Type a question" style={{ margin: 0 }} value={v} onChange={(e) => setV(e.target.value)} />

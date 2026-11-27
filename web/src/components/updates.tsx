@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { UPDATES } from "@/lib/data";
+import type { Update } from "@/lib/data";
 import { Lightbox } from "./lightbox";
 
 /** "Latest updates" poster grid; videos with a URL open in a popup player. */
-export function Updates() {
+export function Updates({ items: UPDATES }: { items: Update[] }) {
   const [video, setVideo] = useState<string | null>(null);
+  if (!UPDATES.length) return <div className="card empty">News and updates will appear here soon.</div>;
   return (
     <>
       <div className="up-grid">

@@ -1,60 +1,90 @@
 import Link from "next/link";
 
-export function Footer() {
+const GAL = ["#f47b20,#f59a23", "#1c4a8a,#2d6ab0", "#f59a23,#1f5fae", "#2d6ab0,#f47b20", "#13294b,#f47b20", "#f47b20,#2d6ab0"];
+
+const Pic = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <circle cx="9" cy="10" r="1.8" />
+    <path d="M21 16l-5-5-8 9" />
+  </svg>
+);
+
+type Contact = { address?: string | null; email?: string | null; phone?: string | null };
+
+export function Footer({ logo = "/logo-white.png", settings = {} }: { logo?: string; settings?: Record<string, unknown> }) {
+  const c = (settings.contact as Contact) || {};
   return (
     <footer>
       <div className="ft">
-        <div className="ft-g">
-          <div className="ft-brand">
-            <Link className="logo" href="/" aria-label="Bangladesh Data Center Association — Home">
-              <img src="/logo-white.png" alt="Bangladesh Data Center Association" />
-            </Link>
-            <p>
-              <b style={{ color: "#fff" }}>Data Center Association Bangladesh</b>
-              <br />
-              Connecting, verifying and representing professionals across Bangladesh.
-            </p>
-            <div className="ft-ct">
-              <span>📍 Dhaka, Bangladesh</span>
-              <span>✉️ info@dcaban.org</span>
+        <div className="ft-in ft-top">
+          <div className="ft-g">
+            <div className="ft-brand">
+              <Link className="logo" href="/" aria-label="Bangladesh Data Center Association — Home">
+                <img src={logo} alt="Bangladesh Data Center Association" />
+              </Link>
+              <p>
+                <b style={{ color: "#fff" }}>Data Center Association Bangladesh</b>
+                <br />
+                Connecting, verifying and representing professionals across Bangladesh.
+              </p>
+              <div className="ft-ct">
+                <span>📍 {c.address || "Dhaka, Bangladesh"}</span>
+                {c.email && <span>✉️ {c.email}</span>}
+                {c.phone && <span>☎️ {c.phone}</span>}
+              </div>
             </div>
-          </div>
-          <div>
-            <h4>Organization</h4>
-            <div className="ft-l">
-              <Link href="/about">About</Link>
-              <Link href="/leadership">Leadership</Link>
-              <Link href="/committees">Committees</Link>
-              <Link href="/cab">Cloud Association of Bangladesh</Link>
-              <Link href="/bitpfc">ICT Professional Friends Club</Link>
-              <Link href="/news">News and notices</Link>
+            <div>
+              <h4>Organization</h4>
+              <div className="ft-l">
+                <Link href="/about">About</Link>
+                <Link href="/leadership">Leadership</Link>
+                <Link href="/committees">Committees</Link>
+                <Link href="/cab">Cloud Association of Bangladesh</Link>
+                <Link href="/bitpfc">ICT Professional Friends Club</Link>
+                <Link href="/news">News and notices</Link>
+              </div>
             </div>
-          </div>
-          <div>
-            <h4>Membership</h4>
-            <div className="ft-l">
-              <Link href="/membership">Types and fees</Link>
-              <Link href="/directory">Member directory</Link>
-              <Link href="/apply">Apply online</Link>
-              <Link href="/events">Events</Link>
+            <div>
+              <h4>Membership</h4>
+              <div className="ft-l">
+                <Link href="/membership">Types and fees</Link>
+                <Link href="/directory">Member directory</Link>
+                <Link href="/apply">Apply online</Link>
+                <Link href="/events">Events</Link>
+              </div>
             </div>
-          </div>
-          <div>
-            <h4>Portals</h4>
-            <div className="ft-l">
-              <Link href="/member">Member portal</Link>
-              <Link href="/admin">Admin portal</Link>
-              <Link href="/platform">Online services</Link>
-              <Link href="/contact">Contact</Link>
+            <div>
+              <h4>Portals</h4>
+              <div className="ft-l">
+                <Link href="/member">Member portal</Link>
+                <Link href="/admin">Admin portal</Link>
+                <Link href="/platform">Online services</Link>
+                <Link href="/contact">Contact</Link>
+              </div>
+              <Link className="ft-gal" href="/gallery" aria-label="Open gallery">
+                <div className="gm">
+                  {GAL.map((g) => (
+                    <i key={g} style={{ background: `linear-gradient(135deg,${g})` }}>
+                      <Pic />
+                    </i>
+                  ))}
+                </div>
+                <b>
+                  Gallery <span aria-hidden="true">→</span>
+                </b>
+              </Link>
             </div>
           </div>
         </div>
         <div className="ft-bar">
-          <span>© 2026 Data Center Association Bangladesh (DCAB). All rights reserved.</span>
-          <span>
-            <Link href="/contact">Contact</Link>
-            <Link href="/about">About</Link>
-          </span>
+          <div className="ft-in">
+            <span>© 2026 Data Center Association Bangladesh (DCAB). All rights reserved.</span>
+            <span>
+              <Link href="/contact">Contact</Link>
+              <Link href="/about">About</Link>
+            </span>
+          </div>
         </div>
       </div>
     </footer>

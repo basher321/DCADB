@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { SLIDES } from "@/lib/data";
+import { SLIDES as DEFAULT_SLIDES, type Slide } from "@/lib/data";
 
-/** 3D coverflow slider (prototype's HERO SLIDER): images advance every 3.5s, videos when they end. */
-export function HeroSlider() {
+/** 3D coverflow slider (prototype's HERO SLIDER): images advance every 3.5s, videos when they end.
+ *  Slides come from the admin's hero slides; until there are any, brand-colour banners are shown. */
+export function HeroSlider({ slides: given }: { slides?: Slide[] }) {
+  const SLIDES = given && given.length ? given : DEFAULT_SLIDES;
   const n = SLIDES.length;
   const [cur, setCur] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

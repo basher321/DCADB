@@ -1,21 +1,34 @@
 import type { Metadata } from "next";
-import { PageHead } from "@/components/sections";
+import { Empty, PageHead } from "@/components/sections";
+import { abs, getPartners } from "@/lib/live";
 
 export const metadata: Metadata = { title: "Partners" };
 
-const PARTNERS = ["Bangla Bank", "TechBridge", "National University", "Delta Insurance", "GreenWorks", "Civic Trust", "OpenLearn", "Metro Print"];
-
-export default function Partners() {
+export default async function Partners() {
+  const partners = await getPartners();
   return (
     <>
       <PageHead title="Partners" sub="Sponsors and institutional partners who support our work." />
-      <div className="grid g4">
-        {PARTNERS.map((n) => (
-          <div className="card sm" key={n} style={{ textAlign: "center", fontWeight: 800, fontSize: 18, color: "var(--navy)" }}>
-            {n}
-          </div>
-        ))}
-      </div>
+      {partners.length ? (
+        <div className="grid g4">
+          {partners.map((p) => {
+            const inner = p.logo_url ? <img src={abs(p.logo_url)!} alt={p.name} style={{ maxHeight: 64, margin: "0 auto" }} /> : p.name;
+            return (
+              <div className="card sm" key={p.name} style={{ textAlign: "center", fontWeight: 800, fontSize: 18, color: "var(--navy)" }}>
+                {p.website_url ? (
+                  <a href={p.website_url} target="_blank" rel="noopener">
+                    {inner}
+                  </a>
+                ) : (
+                  inner
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <Empty>Our partners will be listed here.</Empty>
+      )}
     </>
   );
 }
