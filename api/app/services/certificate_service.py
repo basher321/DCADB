@@ -136,6 +136,17 @@ def revoke(db: Session, *, actor, certificate_id, reason: str, ip):
     db.commit()
 
 
+def _signature(db: Session) -> dict:
+    """BE-12: the signature image and signatory from Settings, when the super admin set them."""
+    from ..settings_admin import get_setting
+    key = get_setting(db, "brand.signature_key")
+    path = storage.path_for(key) if key else None
+    if path is None or not path.is_file():
+        return {}
+    return {"signature_path": path, "signatory_name": get_setting(db, "brand.signatory_name") or "",
+            "signatory_title": get_setting(db, "brand.signatory_title") or ""}
+
+
 def pdf_path(db: Session, *, user, certificate_no: str, staff: bool):
     """Returns (stored path or None, bytes or None, certificate_no). A valid certificate's PDF is made
     on first request and stored once; a revoked one is drawn each time with REVOKED across the page
@@ -145,7 +156,8 @@ def pdf_path(db: Session, *, user, certificate_no: str, staff: bool):
     if c is None or (str(c["user_id"]) != user.id and not staff):
         raise AppError("not_found", "No such certificate.", 404)
     fields = {"title": c["title"], "recipient_name": c["recipient_name"], "issued_on": f"{c['issued_on']:%d %B %Y}",
-              "certificate_no": c["certificate_no"], "verify_url": verify_url(c["verify_code"])}
+              "certificate_no": c["certificate_no"], "verify_url": verify_url(c["verify_code"]),
+              **_signature(db)}
     if c["status"] == "revoked":
         return None, certificate_pdf.build({**fields, "revoked": True}), c["certificate_no"]
     key = c["pdf_storage_key"]

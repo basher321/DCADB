@@ -85,6 +85,21 @@ def _phone_or_empty(v: Any):
     return normalise_phone(v)
 
 
+def _media_or_url(v: Any):
+    """Brand images (BE-12): an uploaded media file (/v1/media/<id>), an https address, or ""."""
+    if v == "":
+        return ""
+    if isinstance(v, str) and (re.fullmatch(r"/v1/media/[0-9a-f-]{36}", v) or re.fullmatch(HTTPS, v)):
+        return v
+    raise ValueError("choose an uploaded image (/v1/media/<id>) or an https:// address")
+
+
+def _colour(v: Any):
+    if isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+        return v.lower()
+    raise ValueError("enter a colour like #f47b20")
+
+
 def _list_of(model, limit: int):
     adapter = TypeAdapter(list[model])
 
@@ -126,6 +141,13 @@ SHAPES = {
     "home.member_benefits_badge": _str_list(4, 60),
     "contact": lambda v: ContactBlock.model_validate(v).model_dump(),
     "social": _social,
+    # BE-12 brand (public): logos, favicon, share image, colours
+    "brand.logo_url": _media_or_url,
+    "brand.logo_white_url": _media_or_url,
+    "brand.favicon_url": _media_or_url,
+    "brand.share_image_url": _media_or_url,
+    "brand.primary_color": _colour,
+    "brand.accent_color": _colour,
 }
 SOCIAL_KEY = re.compile(r"^social\.[a-z][a-z0-9_]{1,30}_url$")
 

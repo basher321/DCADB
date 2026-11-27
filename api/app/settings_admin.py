@@ -11,7 +11,7 @@ import re
 from functools import lru_cache
 
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Path, Request, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -38,7 +38,16 @@ SETTINGS: dict[str, tuple[str, str, bool, str | None, int]] = {
     "payments.nagad_number": ("Nagad number for manual payments", "payments", False, r"\+8801[3-9][0-9]{8}", 14),
     "payments.rocket_number": ("Rocket number for manual payments", "payments", False, r"\+8801[3-9][0-9]{8,9}", 15),
     "payments.bank_details": ("Bank account details for manual payments", "payments", False, None, 1000),
+    # BE-12 (DB-14): the AI assistant (Claude) and the certificate signature
+    "llm.enabled": ("Let Claude answer questions the keyword answers miss (true or false)", "llm", False,
+                    r"true|false", 5),
+    "llm.model": ("Claude model (default claude-opus-5-5)", "llm", False, r"claude-[a-z0-9.-]{2,60}", 64),
+    "llm.api_key": ("Anthropic API key", "llm", True, r"sk-ant-[A-Za-z0-9_-]{10,400}", 420),
+    "brand.signatory_name": ("Name printed under the signature on certificates", "brand", False, None, 120),
+    "brand.signatory_title": ("Title printed under the signature", "brand", False, None, 120),
+    "brand.signature_key": ("Signature image (upload it with the signature button)", "brand", False, None, 300),
 }
+UPLOAD_ONLY = {"brand.signature_key"}  # set by the upload route, never typed in
 
 
 @lru_cache(maxsize=1)
@@ -93,7 +102,7 @@ def list_settings(user: CurrentUser = Depends(require_roles()), db: Session = De
 @router.put("/settings/{key}")
 def put_setting(body: SettingIn, request: Request, key: str = Path(max_length=60),
                 user: CurrentUser = Depends(require_roles()), db: Session = Depends(get_db)):
-    if key not in SETTINGS:
+    if key not in SETTINGS or key in UPLOAD_ONLY:
         raise HTTPException(404, "unknown setting")
     label, _, secret, pattern, max_len = SETTINGS[key]
     value = (body.value or "").strip()
@@ -105,16 +114,20 @@ def put_setting(body: SettingIn, request: Request, key: str = Path(max_length=60
             raise HTTPException(422, f"{label}: this value is not valid")
         if key == "mail.smtp_port" and not 1 <= int(value) <= 65535:
             raise HTTPException(422, f"{label}: this value is not valid")
+    _store(db, key, value, secret, user.id)
+    audit(db, "settings.updated", f"Setting {key} {'cleared' if not value else 'changed'}", user.id, user.role,
+          client_ip(request), json.dumps({"key": key}))
+    db.commit()
+    return {"key": key, "is_set": bool(value), "value": None if secret else (value or None)}
+
+
+def _store(db: Session, key: str, value: str, secret: bool, user_id) -> None:
     enc = _fernet().encrypt(value.encode()).decode()
     db.execute(text("""INSERT INTO dcab.integration_settings (key, value_encrypted, is_secret, updated_by)
                        VALUES (:k, :v, :s, :u)
                        ON CONFLICT (key) DO UPDATE SET value_encrypted = EXCLUDED.value_encrypted,
                                                        updated_by = EXCLUDED.updated_by"""),
-               {"k": key, "v": enc, "s": secret, "u": user.id})
-    audit(db, "settings.updated", f"Setting {key} {'cleared' if not value else 'changed'}", user.id, user.role,
-          client_ip(request), json.dumps({"key": key}))
-    db.commit()
-    return {"key": key, "is_set": bool(value), "value": None if secret else (value or None)}
+               {"k": key, "v": enc, "s": secret, "u": user_id})
 
 
 @router.post("/settings/mail/test")
@@ -134,3 +147,48 @@ def send_test_email(request: Request, user: CurrentUser = Depends(require_roles(
 
 
 # Website settings (site_settings) moved to app/api/admin_settings.py (BE-09: shapes, history, admin only).
+
+
+# --- BE-12: certificate signature (private file) and the Claude test ---------------------------------------------
+
+@router.post("/settings/signature")
+def upload_signature(request: Request, file: UploadFile = File(...), user: CurrentUser = Depends(require_roles()),
+                     db: Session = Depends(get_db)):
+    """A PNG or JPEG of the signature, stored privately (never public); printed on new certificates."""
+    from .core import storage
+    stored = storage.save_upload(file.file, "private/branding", max_bytes=2 * 1024 * 1024, images_only=True)
+    _store(db, "brand.signature_key", stored.key, False, user.id)
+    audit(db, "settings.updated", "Certificate signature image changed", user.id, user.role, client_ip(request),
+          json.dumps({"key": "brand.signature_key"}))
+    db.commit()
+    return {"key": "brand.signature_key", "is_set": True, "width": stored.width, "height": stored.height}
+
+
+@router.get("/settings/signature")
+def get_signature(user: CurrentUser = Depends(require_roles()), db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+
+    from .core import storage
+    key = get_setting(db, "brand.signature_key")
+    path = storage.path_for(key) if key else None
+    if path is None or not path.is_file():
+        raise HTTPException(404, "no signature uploaded")
+    media = "image/png" if key.endswith(".png") else "image/jpeg"
+    return FileResponse(path, media_type=media, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/settings/llm/test")
+def test_llm(request: Request, user: CurrentUser = Depends(require_roles()), db: Session = Depends(get_db)):
+    """Ask Claude one short question with the saved settings (works even while llm.enabled is false)."""
+    from .services import llm_service
+    key = get_setting(db, "llm.api_key")
+    if not key:
+        raise HTTPException(409, "enter the Anthropic API key first")
+    model = get_setting(db, "llm.model") or llm_service.DEFAULT_MODEL
+    answer = llm_service.complete({"model": model, "api_key": key}, "DCAB is the Data Center Association of Bangladesh.",
+                                  "In one sentence, what is DCAB?")
+    if answer is None:
+        raise HTTPException(502, "Claude did not answer; check the API key and model name")
+    audit(db, "settings.llm_tested", "Claude test question sent", user.id, user.role, client_ip(request))
+    db.commit()
+    return {"ok": True, "model": model, "answer": answer}

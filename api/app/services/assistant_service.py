@@ -98,10 +98,26 @@ def ask(db: Session, question: str) -> dict:
     if best is None:
         db.execute(text("INSERT INTO dcab.assistant_unanswered (question) VALUES (:q)"), {"q": question})
         db.commit()
-        log.info("assistant answered", extra={"assistant": "fallback"})
-        return {"answer": FALLBACK, "topic": None, "suggestions": suggestions(answers, None)}
+        llm_answer = ask_llm(db, answers, question)  # BE-12: only when the super admin turned it on
+        log.info("assistant answered", extra={"assistant": "llm" if llm_answer else "fallback"})
+        return {"answer": llm_answer or FALLBACK, "topic": None, "suggestions": suggestions(answers, None)}
     log.info("assistant answered", extra={"assistant": best["topic"]})
     return {"answer": build_answer(db, best), "topic": best["topic"], "suggestions": suggestions(answers, best)}
+
+
+def facts(db: Session, answers: list[dict]) -> str:
+    """DCAB facts for the optional Claude answer: live fees and events, then the staff answers."""
+    lines = [f"Membership fees: {fees_text(db)}", f"Upcoming events: {events_text(db)}"]
+    lines += [f"{a['topic']}: {a['answer']}" for a in answers if a["answer_source"] == "static" and a["answer"]]
+    return "\n".join(lines)
+
+
+def ask_llm(db: Session, answers: list[dict], question: str) -> str | None:
+    from . import llm_service
+    cfg = llm_service.config(db)
+    if cfg is None:
+        return None
+    return llm_service.complete(cfg, facts(db, answers), question)
 
 
 def test(db: Session, question: str) -> dict:

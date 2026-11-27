@@ -16,7 +16,8 @@ def _latin(value) -> str:
 
 
 def build(c: dict) -> bytes:
-    """c: title, recipient_name, issued_on (text), certificate_no, verify_url, revoked (bool)."""
+    """c: title, recipient_name, issued_on (text), certificate_no, verify_url, revoked (bool); optional
+    signature_path, signatory_name, signatory_title (BE-12, set by the super admin in Settings)."""
     out = io.BytesIO()
     pdf = canvas.Canvas(out, pagesize=landscape(A4), invariant=1)
     pdf.setTitle(f"{c['certificate_no']} {c['title']}"[:200])
@@ -37,6 +38,15 @@ def build(c: dict) -> bytes:
     pdf.drawString(25 * mm, 33 * mm, f"Certificate no. {c['certificate_no']}")
     pdf.setFont("Helvetica", 9)
     pdf.drawString(25 * mm, 26 * mm, _latin(f"Check this certificate at {c['verify_url']}"))
+    if c.get("signature_path"):
+        sx, sy = w / 2 - 35 * mm, 38 * mm
+        pdf.drawImage(ImageReader(str(c["signature_path"])), sx, sy, 70 * mm, 22 * mm, preserveAspectRatio=True,
+                      anchor="c", mask="auto")
+        pdf.line(w / 2 - 35 * mm, 37 * mm, w / 2 + 35 * mm, 37 * mm)
+        pdf.setFont("Helvetica-Bold", 11)
+        pdf.drawCentredString(w / 2, 32 * mm, _latin(c.get("signatory_name") or ""))
+        pdf.setFont("Helvetica", 10)
+        pdf.drawCentredString(w / 2, 27 * mm, _latin(c.get("signatory_title") or ""))
     qr = io.BytesIO()
     segno.make(c["verify_url"], error="m").save(qr, kind="png", scale=6)
     qr.seek(0)
