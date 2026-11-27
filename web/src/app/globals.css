@@ -391,7 +391,7 @@ footer{width:100%;margin:40px 0 0;padding:0}
 
 .ft-in{position:relative;max-width:1200px;margin:0 auto;padding:0 24px}
 
-.ft-top{padding:48px 0 38px}
+.ft-top{padding-top:48px;padding-bottom:38px}
 
 .ft-g{position:relative;display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:30px}
 
@@ -429,7 +429,7 @@ footer{width:100%;margin:40px 0 0;padding:0}
 .ft-bar a{color:#fff;margin-left:16px;opacity:.92}
 .ft-bar a:hover{opacity:1;text-decoration:underline}
 
-@media(max-width:860px){.ft-top{padding:34px 0 26px}
+@media(max-width:860px){.ft-top{padding-top:34px;padding-bottom:26px}
 .ft-g{grid-template-columns:1fr 1fr}
 .ft-brand{grid-column:1/-1}
 }
@@ -461,9 +461,11 @@ footer{width:100%;margin:40px 0 0;padding:0}
 header{display:flex}
 .burger{display:block;margin-left:auto}
 
-#nv{display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg);flex-direction:column;align-items:stretch;padding:12px;border-bottom:1px solid var(--line);margin:0}
+#nv{display:none;position:absolute;top:100%;left:0;right:0;background:var(--bg);flex-direction:column;align-items:stretch;padding:12px 16px;border-bottom:1px solid var(--line);margin:0;max-height:calc(100dvh - 68px);overflow-y:auto;overscroll-behavior:contain}
 #nv.open{display:flex}
-.menu{display:block;position:static;border:0;box-shadow:none;padding:0 0 0 12px}
+#nv>a,.dd>button{display:block;width:100%;text-align:left}
+.menu{display:block;position:static;min-width:0;background:none;border:0;border-left:2px solid var(--line);border-radius:0;box-shadow:none;margin:0 0 6px 13px;padding:0 0 0 6px}
+.menu a{padding:8px 12px}
 .side{flex-direction:row;overflow:auto;position:static}
 }
 

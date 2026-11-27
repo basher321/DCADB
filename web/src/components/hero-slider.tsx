@@ -1,12 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { API_URL } from "@/lib/api";
 import { SLIDES as DEFAULT_SLIDES, type Slide } from "@/lib/data";
+
+type ApiSlide = { kind: string; media_url: string | null; poster_url: string | null; link_url: string | null };
+const abs = (u: string | null) => (!u ? undefined : u.startsWith("/") ? `${API_URL}${u}` : u);
 
 /** 3D coverflow slider (prototype's HERO SLIDER): images advance every 3.5s, videos when they end.
  *  Slides come from the admin's hero slides; until there are any, brand-colour banners are shown. */
 export function HeroSlider({ slides: given }: { slides?: Slide[] }) {
-  const SLIDES = given && given.length ? given : DEFAULT_SLIDES;
+  // The page arrives with a cached list; the browser then asks for the current one, so a banner shown or
+  // hidden in Settings appears straight away (as in the reference, where the slider shows its list as it is).
+  const [fresh, setFresh] = useState<Slide[] | null>(null);
+  const shown = fresh ?? given;
+  const SLIDES = shown && shown.length ? shown : DEFAULT_SLIDES;
   const n = SLIDES.length;
   const [cur, setCur] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -14,6 +22,20 @@ export function HeroSlider({ slides: given }: { slides?: Slide[] }) {
   const x0 = useRef<number | null>(null);
 
   const go = useCallback((i: number) => setCur(((i % n) + n) % n), [n]);
+
+  useEffect(() => {
+    fetch(`${API_URL}/v1/hero-slides`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rows: ApiSlide[] | null) => {
+        if (!Array.isArray(rows)) return;
+        const list: Slide[] = rows
+          .filter((r) => r.media_url)
+          .map((r) => ({ type: r.kind === "video" ? "video" : "image", src: abs(r.media_url)!, poster: abs(r.poster_url), href: r.link_url || undefined }));
+        setFresh(list);
+        setCur(0);
+      })
+      .catch(() => null);
+  }, []);
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);

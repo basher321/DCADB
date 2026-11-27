@@ -66,3 +66,48 @@ def test_very_long_password_refused_before_hashing(client, make_user):
     _, email, _ = make_user()
     r = _login(client, email, "x" * 129)
     assert r.status_code == 422 and r.json()["error"]["code"] == "weak_password"
+
+
+def test_first_sign_in_becomes_super_admin_only_while_there_is_none(client, db, make_user):
+    db.execute(text("UPDATE dcab.users SET role = 'admin' WHERE role = 'super_admin'"))  # rolled back after the test
+    uid, email, password = make_user(status="pending_verification", verified=False)
+    _, email2, password2 = make_user()
+    assert _login(client, email, "Wrong-Password-1").status_code == 401  # a wrong password changes nothing
+    assert db.execute(text("SELECT role FROM dcab.users WHERE id = :u"), {"u": uid}).scalar_one() == "member"
+    r = _login(client, email, password)
+    assert r.status_code == 200, r.text
+    user = r.json()["user"]
+    assert user["role"] == "super_admin" and user["status"] == "active" and user["email_verified_at"]
+    assert db.execute(text("""SELECT count(*) FROM dcab.audit_logs
+                              WHERE action = 'user.super_admin_created' AND entity_id = :u"""),
+                      {"u": uid}).scalar_one() == 1
+    r2 = _login(client, email2, password2)  # a super admin exists now: the next sign-in stays a member
+    assert r2.status_code == 200 and r2.json()["user"]["role"] == "member"
+
+
+def test_staff_page_setup_creates_the_first_super_admin_once(client, db, make_user):
+    ratelimit.reset()
+    db.execute(text("UPDATE dcab.users SET role = 'admin' WHERE role = 'super_admin'"))  # rolled back after the test
+    assert client.get("/v1/auth/setup").json() == {"needed": True}
+    r = client.post("/v1/auth/setup", json={"email": "Owner.Setup@Test.invalid", "password": "Owner-Password-12"})
+    assert r.status_code == 201, r.text
+    user = r.json()["user"]
+    assert user["role"] == "super_admin" and user["status"] == "active" and user["email_verified_at"]
+    assert client.cookies.get("dcab_session") and "Owner-Password-12" not in r.text
+    assert db.execute(text("""SELECT count(*) FROM dcab.audit_logs a JOIN dcab.users u ON u.id = a.entity_id
+                              WHERE a.action = 'user.super_admin_created' AND lower(u.email) = 'owner.setup@test.invalid'"""
+                           )).scalar_one() == 1
+    assert client.get("/v1/auth/setup").json() == {"needed": False}
+    again = client.post("/v1/auth/setup", json={"email": "someone.else@test.invalid", "password": "Other-Password-12"})
+    assert again.status_code == 409 and again.json()["error"]["code"] == "setup_done"
+
+
+def test_staff_page_setup_with_an_existing_account_needs_its_password(client, db, make_user):
+    ratelimit.reset()
+    db.execute(text("UPDATE dcab.users SET role = 'admin' WHERE role = 'super_admin'"))
+    uid, email, password = make_user(status="pending_verification", verified=False)
+    bad = client.post("/v1/auth/setup", json={"email": email, "password": "Wrong-Password-12"})
+    assert bad.status_code == 401
+    assert db.execute(text("SELECT role FROM dcab.users WHERE id = :u"), {"u": uid}).scalar_one() == "member"
+    ok = client.post("/v1/auth/setup", json={"email": email, "password": password})
+    assert ok.status_code == 201 and ok.json()["user"]["role"] == "super_admin"

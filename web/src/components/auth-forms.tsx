@@ -57,6 +57,71 @@ export function LoginForm() {
   );
 }
 
+/** Staff page: user name (email) and password only. While the website has no super admin yet, the same
+ *  two fields create the first super admin (POST /v1/auth/setup), who then signs in straight away. */
+export function StaffForm() {
+  const f = useForm();
+  const [setup, setSetup] = useState<boolean | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  useEffect(() => {
+    api<{ needed: boolean }>("/v1/auth/setup").then((r) => setSetup(r.needed)).catch(() => setSetup(false));
+  }, []);
+  if (setup === null) return <div className="card" style={{ maxWidth: 440 }}>Loading…</div>;
+  return (
+    <form
+      className="card"
+      style={{ maxWidth: 440 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        f.run(async () => {
+          if (setup) {
+            await api("/v1/auth/setup", { method: "POST", json: { email, password } });
+            const to = "/admin/settings"; // full page load, so the header shows the new session
+            window.location.href = to;
+            return;
+          }
+          const r = await api<{ user: { role: string } }>("/v1/auth/login", { method: "POST", json: { email, password } });
+          if (r.user.role === "member") {
+            await api("/v1/auth/logout", { method: "POST" }).catch(() => null);
+            throw new Error("This page is for DCAB staff. Members sign in on the member login page.");
+          }
+          const next = queryParam("next");
+          window.location.href = next.startsWith("/") && !next.startsWith("//") ? next : "/admin";
+        });
+      }}
+    >
+      {setup && (
+        <p style={{ marginTop: 0 }}>
+          <b>Set up the website.</b> No super admin exists yet: choose the user name and password of the super admin. Use your email
+          address as the user name; it is also used if you forget your password.
+        </p>
+      )}
+      <input className="field" type="email" autoComplete="username" placeholder="User name (your email address)" aria-label="User name" required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input
+        className="field"
+        type="password"
+        autoComplete={setup ? "new-password" : "current-password"}
+        placeholder={setup ? "Password (at least 10 characters)" : "Password"}
+        aria-label="Password"
+        required
+        minLength={setup ? 10 : undefined}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+      />
+      <button type="submit" className="btn g" disabled={f.busy}>
+        {f.busy ? "Please wait…" : setup ? "Create super admin and sign in" : "Sign in"}
+      </button>
+      <Status error={f.error} />
+      {!setup && (
+        <p className="mute" style={{ marginTop: 14 }}>
+          <a href="/forgot-password">Forgot your password?</a>
+        </p>
+      )}
+    </form>
+  );
+}
+
 export function RegisterForm() {
   const f = useForm();
   const [v, setV] = useState({ full_name: "", email: "", phone: "", password: "" });

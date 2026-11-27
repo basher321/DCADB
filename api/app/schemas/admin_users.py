@@ -9,7 +9,7 @@ from ..core.security import normalise_email
 from .audit import AuditItem
 from .auth import Role, Status
 
-InviteRole = Literal["content_editor", "finance", "admin"]
+InviteRole = Literal["content_editor", "finance", "admin", "super_admin"]
 
 
 class _In(BaseModel):

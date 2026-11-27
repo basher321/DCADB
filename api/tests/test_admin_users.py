@@ -92,6 +92,11 @@ def test_invite(client, db, signed_in, link_token):
     r = client.post("/v1/admin/staff/invite", json=body, headers=admin_h)
     assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
     assert client.post("/v1/admin/staff/invite", json=body, headers=super_h).status_code == 201
+    body = {"email": "new.super@test.invalid", "full_name": "New Super", "role": "super_admin"}
+    r = client.post("/v1/admin/staff/invite", json=body, headers=admin_h)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
+    r = client.post("/v1/admin/staff/invite", json=body, headers=super_h)
+    assert r.status_code == 201 and r.json()["role"] == "super_admin"
 
     dup = client.post("/v1/admin/staff/invite", json={"email": "NEW.FINANCE@test.invalid", "full_name": "Other",
                                                       "role": "content_editor"}, headers=admin_h)

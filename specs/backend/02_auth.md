@@ -113,6 +113,14 @@ Rate limits (in-memory, per process; reset on restart)
   too_many_requests with Retry-After.
 - /register, /password/forgot: 5 per 10 minutes per IP.
 
+First super admin, owner's request 2026-11-27 (host adaptation, replaces the terminal step on this host)
+- Staff page /staff (user name = email, and password). While no super_admin exists, GET /v1/auth/setup
+  answers {"needed": true} and POST /v1/auth/setup {email, password} creates the super admin (active,
+  email verified; an existing account must give its own password) under LOCK TABLE users, writes audit
+  user.super_admin_created, and signs in. Afterwards it answers 409 setup_done. Rate limit 5 per 10 min per IP.
+- While no super_admin exists, a correct sign-in also makes that account the super admin.
+- Staff invites may give super_admin; only a super_admin may invite admin or super_admin.
+
 First super admin (app/cli.py), run by me, never by Claude Code
   cd backend && .venv/bin/python -m app.cli create-super-admin --email
   <email> --name "<full name>"

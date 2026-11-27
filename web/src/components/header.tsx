@@ -44,7 +44,18 @@ export function Header({ logo = "/logo.png" }: { logo?: string }) {
       <button className="burger" aria-label="Menu" onClick={() => setNavOpen((o) => !o)}>
         ☰
       </button>
-      <nav id="nv" aria-label="Main" className={navOpen ? "open" : ""}>
+      <nav
+        id="nv"
+        aria-label="Main"
+        className={navOpen ? "open" : ""}
+        onClick={(e) => {
+          // Close the menu as soon as a link is tapped, not only after the next page has loaded.
+          if ((e.target as HTMLElement).closest("a")) {
+            setNavOpen(false);
+            (document.activeElement as HTMLElement | null)?.blur();
+          }
+        }}
+      >
         <Link href="/">Home</Link>
         {NAV.map((n) => (
           <div className="dd" key={n.label}>
@@ -76,7 +87,7 @@ export function Header({ logo = "/logo.png" }: { logo?: string }) {
             <path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7" />
           </svg>
         </button>
-        <div className="ua-menu" role="menu">
+        <div className="ua-menu" role="menu" onClick={(e) => (e.target as HTMLElement).closest("a") && setAcctOpen(false)}>
           {me ? (
             <>
               <span className="mute" style={{ display: "block", padding: "6px 12px", fontSize: 13 }}>

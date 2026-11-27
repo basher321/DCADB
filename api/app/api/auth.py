@@ -10,7 +10,7 @@ from ..core import ratelimit
 from ..core.auth import (CurrentUser, clear_session_cookie, client_ip, optional_user, require_user,
                          set_session_cookie)
 from ..db import get_db
-from ..schemas.auth import (ChangeIn, ForgotIn, LoginIn, MessageOut, RegisterIn, ResetIn, UserResponse,
+from ..schemas.auth import (ChangeIn, ForgotIn, LoginIn, MessageOut, RegisterIn, ResetIn, SetupIn, UserResponse,
                             VerifyEmailIn, user_out)
 from ..services import auth_service
 
@@ -43,6 +43,23 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     ip = client_ip(request)
     ratelimit.hit("login-ip", ip, 10, 60)
     ratelimit.hit("login-email", body.email, 5, 60)
+    user, token = auth_service.login(db, email=body.email, password=body.password, ip=ip,
+                                     user_agent=request.headers.get("user-agent"))
+    set_session_cookie(response, token)
+    return {"user": user_out(user)}
+
+
+@router.get("/setup")
+def setup_status(db: Session = Depends(get_db)):
+    """{"needed": true} while the website has no super admin yet (the staff page then offers setup)."""
+    return {"needed": auth_service.setup_needed(db)}
+
+
+@router.post("/setup", status_code=201, response_model=UserResponse)
+def setup(body: SetupIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    ip = client_ip(request)
+    ratelimit.hit("setup", ip, 5, 600)
+    auth_service.setup_first_super_admin(db, email=body.email, password=body.password, ip=ip)
     user, token = auth_service.login(db, email=body.email, password=body.password, ip=ip,
                                      user_agent=request.headers.get("user-agent"))
     set_session_cookie(response, token)

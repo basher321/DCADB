@@ -52,6 +52,17 @@ class VerifyEmailIn(_In):
     token: str
 
 
+class SetupIn(_In):
+    """The first super admin, from the staff page: user name (the email address) and password only."""
+    email: str
+    password: str
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, v: str) -> str:
+        return normalise_email(v)
+
+
 class LoginIn(_In):
     email: str
     password: str

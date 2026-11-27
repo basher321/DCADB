@@ -131,6 +131,57 @@ def _count_wrong_password(db: Session, u, ip) -> None:
     db.commit()
 
 
+def _make_first_super_admin(db: Session, u, ip):
+    """While no super admin exists, the first account to sign in with its correct password becomes the
+    super admin (active, email confirmed). The table lock makes two first sign-ins at once give one."""
+    if db.execute(text("SELECT 1 FROM dcab.users WHERE role = 'super_admin' LIMIT 1")).first():
+        return u
+    if u["status"] not in ("pending_verification", "active"):
+        return u
+    db.execute(text("LOCK TABLE dcab.users IN SHARE ROW EXCLUSIVE MODE"))
+    if db.execute(text("SELECT 1 FROM dcab.users WHERE role = 'super_admin' LIMIT 1")).first():
+        return u
+    db.execute(text("""UPDATE dcab.users SET role = 'super_admin', status = 'active',
+                       email_verified_at = COALESCE(email_verified_at, now()) WHERE id = :id"""), {"id": u["id"]})
+    write_audit(db, "user.super_admin_created", "First sign-in made this account the first super admin",
+                u["id"], "super_admin", ip, details={"from_role": u["role"], "from_status": u["status"]},
+                entity_id=u["id"])
+    return {**u, "role": "super_admin", "status": "active", "email_verified_at": u["email_verified_at"] or now()}
+
+
+def setup_needed(db: Session) -> bool:
+    return db.execute(text("SELECT 1 FROM dcab.users WHERE role = 'super_admin' LIMIT 1")).first() is None
+
+
+def setup_first_super_admin(db: Session, *, email: str, password: str, ip) -> None:
+    """Staff page, while no super admin exists: create the super admin from a user name (email) and a
+    password, or make an existing account with this password the super admin. The table lock makes two
+    setups at once give one super admin; the second answers setup_done."""
+    check_password_rules(password, email)
+    db.execute(text("LOCK TABLE dcab.users IN SHARE ROW EXCLUSIVE MODE"))
+    if not setup_needed(db):
+        raise AppError("setup_done", "The website is already set up. Sign in with your user name and password.", 409)
+    u = db.execute(text("SELECT id, role, status, password_hash FROM dcab.users WHERE lower(email) = lower(:e)"),
+                   {"e": email}).mappings().first()
+    if u is None:
+        uid = db.execute(text("""INSERT INTO dcab.users (email, full_name, password_hash, role, status, email_verified_at)
+                                 VALUES (:e, 'Super admin', :h, 'super_admin', 'active', now()) RETURNING id"""),
+                         {"e": email, "h": hash_password(password)}).scalar_one()
+        details = {"from_role": None, "from_status": None}
+    else:
+        if not password_ok(u["password_hash"], password):
+            raise AppError("invalid_credentials", "This user name already has an account with another password.", 401)
+        if u["status"] not in ("pending_verification", "active"):
+            raise AppError("account_disabled", "This account is not active. Please contact DCAB.", 403)
+        uid = u["id"]
+        db.execute(text("""UPDATE dcab.users SET role = 'super_admin', status = 'active',
+                           email_verified_at = COALESCE(email_verified_at, now()) WHERE id = :id"""), {"id": uid})
+        details = {"from_role": u["role"], "from_status": u["status"]}
+    write_audit(db, "user.super_admin_created", "First super admin set up on the staff page", uid, "super_admin", ip,
+                details=details, entity_id=uid)
+    db.commit()
+
+
 def login(db: Session, *, email: str, password: str, ip, user_agent: str | None):
     """Returns (user row, session token). Raises the spec's errors."""
     bad = AppError("invalid_credentials", "Email or password is incorrect.", 401)
@@ -145,6 +196,7 @@ def login(db: Session, *, email: str, password: str, ip, user_agent: str | None)
     if not password_ok(u["password_hash"], password):
         _count_wrong_password(db, u, ip)
         raise bad
+    u = _make_first_super_admin(db, u, ip)
     if u["status"] == "pending_verification":
         raise AppError("email_not_verified", "Please confirm your email address first.", 403)
     if u["status"] != "active":

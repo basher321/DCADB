@@ -202,6 +202,21 @@ function BrandTab({ site, reload }: { site: Record<string, unknown>; reload: () 
   );
 }
 
+/** A note when an image is not the banner shape (1840 x 690, 8:3): the slider fills the frame, so the rest is cut off. */
+async function bannerShape(f: File): Promise<string> {
+  if (!f.type.startsWith("image/")) return "";
+  try {
+    const bmp = await createImageBitmap(f);
+    const { width: w, height: h } = bmp;
+    bmp.close();
+    return Math.abs(w / h - 8 / 3) / (8 / 3) > 0.1
+      ? `This image is ${w} × ${h}; the banner frame is 1840 × 690, so the top and bottom are cut off. A 1840 × 690 image fits exactly.`
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 function BannersTab() {
   const [rows, setRows] = useState<SlideRow[] | null>(null);
   const [alt, setAlt] = useState("");
@@ -231,9 +246,10 @@ function BannersTab() {
               if (!f) return;
               if (alt.trim().length < 2) return toast("Write a short description first");
               try {
+                const shape = await bannerShape(f);
                 const m = await uploadMedia(f, alt.trim());
                 await api("/v1/admin/hero-slides", { method: "POST", json: { media_id: m.id, alt_text: alt.trim(), link_url: link.trim() || null } });
-                toast("Banner added");
+                toast(shape ? `Banner added and showing on the website. ${shape}` : "Banner added and showing on the website");
                 setAlt("");
                 setLink("");
                 load();
@@ -248,17 +264,22 @@ function BannersTab() {
         {rows?.map((r) => (
           <div className="card sm" key={r.id}>
             {r.media_url && <img src={full(r.media_url)} alt={r.alt_text} style={{ width: "100%", borderRadius: 10, aspectRatio: "8/3", objectFit: "cover" }} />}
-            <p style={{ fontSize: 13, margin: "6px 0" }}>{r.alt_text}</p>
+            <p style={{ fontSize: 13, margin: "6px 0" }}>
+              {r.alt_text} {r.is_active ? <span className="tag">On the website</span> : <span className="tag w">Hidden</span>}
+            </p>
             <button
               type="button"
               className={"mini " + (r.is_active ? "no" : "ok")}
               onClick={() =>
                 api(`/v1/admin/hero-slides/${r.id}`, { method: "PATCH", json: { is_active: !r.is_active } })
-                  .then(load)
+                  .then(() => {
+                    toast(r.is_active ? "Banner hidden from the website" : "Banner is showing on the website again");
+                    load();
+                  })
                   .catch((e) => toast(e.message))
               }
             >
-              {r.is_active ? "Hide" : "Show"}
+              {r.is_active ? "Hide from website" : "Show on website"}
             </button>
           </div>
         ))}
@@ -373,7 +394,7 @@ export function SettingsForm() {
   if (me === null)
     return (
       <div className="card">
-        Please <a href="/login?next=/admin/settings">sign in</a> as a super admin.
+        Please <a href="/staff?next=/admin/settings">sign in</a> as a super admin.
       </div>
     );
   if (me.role !== "super_admin") return <div className="card">Only a super admin can change these settings.</div>;

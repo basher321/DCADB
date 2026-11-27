@@ -47,6 +47,10 @@ function chipHref(c: string, role: string): string | null {
     Engagement: `${API_URL}/v1/admin/reports/engagement.csv?${range}`,
     "Financial reports": `${API_URL}/v1/admin/reports/revenue.csv?${range}`,
   };
+  if (role === "admin" || role === "super_admin") {
+    map["Admin roles"] = "/admin/users";
+    map["Staff permissions"] = "/admin/users";
+  }
   if (role === "super_admin") {
     map.Branding = "/admin/settings";
     map.Integrations = "/admin/settings";
@@ -102,7 +106,7 @@ export function AdminDashboard() {
     return (
       <div className="card">
         {me ? "This page is for DCAB staff." : "Please sign in with a staff account."}{" "}
-        {!me && <Link href="/login?next=/admin">Sign in</Link>}
+        {!me && <Link href="/staff?next=/admin">Sign in</Link>}
       </div>
     );
 
@@ -110,18 +114,23 @@ export function AdminDashboard() {
   const max = Math.max(1, ...months.map((x) => Math.abs(x.net_poisha)));
   const stats: [string, string | number][] = [
     ["Active members", dash?.members ? dash.members.active_members.toLocaleString("en-US") : "—"],
-    ["Pending", dash?.members ? dash.members.pending_applications.total : "—"],
+    ["Pending", dash?.members ? dash.members.pending_applications.total.toLocaleString("en-US") : "—"],
     ["Revenue this month", dash?.money ? dash.money.revenue_this_month.net_display : "—"],
-    ["Event sign-ups", dash?.events ? dash.events.signups_this_month : "—"],
+    ["Event sign-ups", dash?.events ? dash.events.signups_this_month.toLocaleString("en-US") : "—"],
   ];
 
   return (
     <>
       {error && <p className="err">{error}</p>}
-      {me.role === "super_admin" && (
-        <p style={{ marginBottom: 12 }}>
-          <Link className="btn ghost" href="/admin/settings">
-            Settings: brand, signature, payments, mail and AI assistant
+      {(me.role === "admin" || me.role === "super_admin") && (
+        <p style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {me.role === "super_admin" && (
+            <Link className="btn ghost" href="/admin/settings">
+              Settings: brand, signature, payments, mail and AI assistant
+            </Link>
+          )}
+          <Link className="btn ghost" href="/admin/users">
+            Users and staff: invite staff and choose roles
           </Link>
         </p>
       )}

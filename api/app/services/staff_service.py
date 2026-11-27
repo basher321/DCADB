@@ -93,8 +93,8 @@ def _last_super_admin_error():
 def invite_staff(db: Session, *, actor: CurrentUser, email: str, full_name: str, role: str, ip):
     actor_role = db.execute(text("SELECT role FROM dcab.users WHERE id = :id FOR SHARE"),
                             {"id": actor.id}).scalar_one()
-    if role == "admin" and actor_role != "super_admin":
-        raise AppError("forbidden", "Only a super admin can invite an admin.", 403)
+    if role in HIGH_ROLES and actor_role != "super_admin":
+        raise AppError("forbidden", "Only a super admin can invite an admin or a super admin.", 403)
     existing = db.execute(text("SELECT id, role, status FROM dcab.users WHERE lower(email) = lower(:e) FOR UPDATE"),
                           {"e": email}).mappings().first()
     resent = False
