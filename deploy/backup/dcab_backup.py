@@ -84,6 +84,7 @@ def copy_files() -> pathlib.Path:
     tmp = FILES_DIR / (today + ".part")
     if tmp.exists():
         shutil.rmtree(tmp)
+    tmp.mkdir()
     say(f"copying {SOURCE_FILES} to {dest}" + (f" (unchanged files linked to {prev.name})" if prev else ""))
     linked = copied = 0
     if SOURCE_FILES.is_dir():
@@ -106,8 +107,6 @@ def copy_files() -> pathlib.Path:
                     continue
             shutil.copy2(src, out)
             copied += 1
-    else:
-        tmp.mkdir()
     if dest.exists():
         shutil.rmtree(dest)
     tmp.rename(dest)
