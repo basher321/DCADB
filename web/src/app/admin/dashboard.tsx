@@ -48,6 +48,15 @@ function chipHref(c: string, role: string): string | null {
     "Financial reports": `${API_URL}/v1/admin/reports/revenue.csv?${range}`,
   };
   if (role === "admin" || role === "super_admin" || role === "content_editor") {
+    map["Create events"] = "/admin/content?tab=events";
+    map.Registrations = "/admin/content?tab=events";
+    map.Attendance = "/admin/content?tab=events";
+    map.News = "/admin/content?tab=news";
+    map.Notices = "/admin/content?tab=news";
+    map.Gallery = "/admin/content?tab=gallery";
+  }
+  if (role === "admin" || role === "super_admin") map.Categories = "/admin/content?tab=types";
+  if (role === "admin" || role === "super_admin" || role === "content_editor") {
     map["Executive committee"] = "/admin/committees";
     map["Sub committees"] = "/admin/committees";
     map["Divisional committees"] = "/admin/committees";
@@ -134,6 +143,9 @@ export function AdminDashboard() {
               Settings: brand, signature, payments, mail and AI assistant
             </Link>
           )}
+          <Link className="btn ghost" href="/admin/content">
+            Website content: membership types, events, news, publications, gallery, partners
+          </Link>
           <Link className="btn ghost" href="/admin/users">
             Users and staff: invite staff and choose roles
           </Link>

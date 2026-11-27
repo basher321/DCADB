@@ -10,6 +10,7 @@ from .api.admin_audit import router as admin_audit_router
 from .api.admin_dashboard import router as admin_dashboard_router
 from .api.admin_reports import router as admin_reports_router
 from .api.assistant import router as assistant_router
+from .api.admin_categories import router as admin_categories_router
 from .api.admin_committees import router as admin_committees_router
 from .api.admin_content import router as admin_content_router
 from .api.admin_finance import router as admin_finance_router
@@ -116,6 +117,7 @@ app.include_router(public_committees_router)
 app.include_router(admin_media_router)
 app.include_router(admin_content_router)
 app.include_router(admin_committees_router)
+app.include_router(admin_categories_router)
 app.include_router(me_notifications_router)
 app.include_router(contact_router)
 app.include_router(admin_messages_router)
