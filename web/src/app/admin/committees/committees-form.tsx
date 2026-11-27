@@ -278,6 +278,19 @@ export function CommitteesForm() {
       throw err;
     }
   };
+  const removeCommittee = async () => {
+    const c = list?.find((x) => x.id === sel);
+    if (!c) return;
+    if (!window.confirm(`Remove ${c.name}? It and its people are taken off the website. The record is kept in the history.`)) return;
+    try {
+      await api(`/v1/admin/committees/${c.id}/dissolve`, { method: "POST", json: { dissolved_on: today() } });
+      toast(`${c.name} removed`);
+      setSel("");
+      loadList();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not remove the committee");
+    }
+  };
   const remove = async (p: Person) => {
     if (!window.confirm(`Remove ${p.full_name} from ${cur?.name}? They are kept as a former member and no longer shown on the website.`)) return;
     try {
@@ -305,6 +318,11 @@ export function CommitteesForm() {
               ))}
             </select>
           </label>
+          {sel && (
+            <button type="button" className="mini no" onClick={removeCommittee}>
+              Remove this committee
+            </button>
+          )}
         </div>
       )}
 
