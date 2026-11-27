@@ -2,26 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_URL } from "@/lib/api";
-import { SLIDES as DEFAULT_SLIDES, type Slide } from "@/lib/data";
+import type { Slide } from "@/lib/data";
 
 type ApiSlide = { kind: string; media_url: string | null; poster_url: string | null; link_url: string | null };
 const abs = (u: string | null) => (!u ? undefined : u.startsWith("/") ? `${API_URL}${u}` : u);
 
 /** 3D coverflow slider (prototype's HERO SLIDER): images advance every 3.5s, videos when they end.
- *  Slides come from the admin's hero slides; until there are any, brand-colour banners are shown. */
+ *  Slides are only the banners the super admin shows in Settings > Home banners; with none, no slider. */
 export function HeroSlider({ slides: given }: { slides?: Slide[] }) {
   // The page arrives with a cached list; the browser then asks for the current one, so a banner shown or
   // hidden in Settings appears straight away (as in the reference, where the slider shows its list as it is).
   const [fresh, setFresh] = useState<Slide[] | null>(null);
   const shown = fresh ?? given;
-  const SLIDES = shown && shown.length ? shown : DEFAULT_SLIDES;
+  const SLIDES = shown ?? [];
   const n = SLIDES.length;
   const [cur, setCur] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slides = useRef<(HTMLElement | null)[]>([]);
   const x0 = useRef<number | null>(null);
 
-  const go = useCallback((i: number) => setCur(((i % n) + n) % n), [n]);
+  const go = useCallback((i: number) => setCur(n ? ((i % n) + n) % n : 0), [n]);
 
   useEffect(() => {
     fetch(`${API_URL}/v1/hero-slides`, { cache: "no-store" })
@@ -39,6 +39,7 @@ export function HeroSlider({ slides: given }: { slides?: Slide[] }) {
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
+    if (!n) return;
     // Pause any video that is not the current slide.
     slides.current.forEach((s, k) => {
       const v = s?.querySelector("video");
@@ -61,7 +62,7 @@ export function HeroSlider({ slides: given }: { slides?: Slide[] }) {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [cur, go]);
+  }, [cur, go, n]);
 
   const offset = (k: number) => {
     let o = k - cur;
@@ -69,6 +70,8 @@ export function HeroSlider({ slides: given }: { slides?: Slide[] }) {
     if (o < -n / 2) o += n;
     return Math.abs(o) > 1 ? "x" : String(o);
   };
+
+  if (!n) return null;
 
   return (
     <section className="hs" id="hs" aria-roledescription="carousel" aria-label="Highlights">

@@ -47,16 +47,8 @@ export const NAV: { label: string; links: NavLink[] }[] = [
   },
 ];
 
-// HERO SLIDER — images or videos, 1840×690 (8:3). Videos play muted and advance when finished.
-// Shown until the super admin adds banners in Settings > Home banners (brand colours, no placeholder text).
-const banner = (a: string, b: string, text: string) =>
-  `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1840 690'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23${a}'/><stop offset='1' stop-color='%23${b}'/></linearGradient></defs><rect width='1840' height='690' fill='url(%23g)'/><text x='920' y='370' text-anchor='middle' font-family='sans-serif' font-size='64' font-weight='700' fill='white' fill-opacity='.92'>${text}</text></svg>`;
+// HERO SLIDER — banners come only from Settings > Home banners (images 1840×690, 8:3, or videos).
 export type Slide = { type: "image" | "video"; src: string; href?: string; poster?: string };
-export const SLIDES: Slide[] = [
-  { type: "image", src: banner("13294b", "2d6ab0", "Data Center Association of Bangladesh") },
-  { type: "image", src: banner("f47b20", "f59a23", "Connecting data centers across Bangladesh") },
-  { type: "image", src: banner("1c2f66", "1f5fae", "Join once. Be verified everywhere.") },
-];
 
 // LATEST UPDATES — poster 4:5 (800×1000). A Video with `video` set opens in a popup.
 const poster = (a: string, b: string, label: string) =>
