@@ -53,3 +53,19 @@ def test_full_flow_register_verify_login_me_logout(client, db, link_token):
     assert client.get("/v1/auth/me").json()["user"]["email"] == email
     assert client.post("/v1/auth/logout").status_code == 200
     assert client.get("/v1/auth/me").status_code == 401
+
+
+# QA audit: /v1/auth/session answers 200 for signed-out visitors (the website header) and returns the
+# signed-in user otherwise; /v1/auth/me still answers 401 when signed out.
+
+def test_session_signed_out_is_200_null(client):
+    r = client.get("/v1/auth/session")
+    assert r.status_code == 200 and r.json() == {"user": None}
+    assert client.get("/v1/auth/me").status_code == 401
+
+
+def test_session_signed_in(client, signed_in):
+    uid, email, h = signed_in("admin")
+    r = client.get("/v1/auth/session", headers=h)
+    assert r.status_code == 200 and r.json()["user"]["id"] == uid and r.json()["user"]["email"] == email
+    assert client.get("/v1/auth/session", headers={"Cookie": "dcab_session=forged"}).json() == {"user": None}

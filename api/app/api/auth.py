@@ -63,6 +63,13 @@ def me(user: CurrentUser = Depends(require_user)):
     return {"user": user_out(user.model_dump())}
 
 
+@router.get("/session")
+def session(user: CurrentUser | None = Depends(optional_user)):
+    """Who is signed in, for the website header: {"user": null} (200) when nobody is, so browsers do not
+    log an error on every page for signed-out visitors. /v1/auth/me keeps answering 401."""
+    return {"user": user_out(user.model_dump()) if user else None}
+
+
 @router.post("/password/forgot", status_code=202, response_model=MessageOut)
 def forgot_password(body: ForgotIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     ratelimit.hit("forgot", client_ip(request), 5, 600)

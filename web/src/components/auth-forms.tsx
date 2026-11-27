@@ -136,7 +136,14 @@ export function VerifyEmail() {
   const [state, setState] = useState<"working" | "ok" | "bad">("working");
   const [msg, setMsg] = useState("");
   useEffect(() => {
-    api("/v1/auth/verify-email", { method: "POST", json: { token: queryParam("token") } })
+    const token = queryParam("token");
+    if (!token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the page was opened without the emailed link
+      setState("bad");
+      setMsg("Open this page from the link in your confirmation email.");
+      return;
+    }
+    api("/v1/auth/verify-email", { method: "POST", json: { token } })
       .then(() => setState("ok"))
       .catch((e) => {
         setState("bad");

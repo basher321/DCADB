@@ -41,12 +41,8 @@ export type Me = {
 
 /** The signed-in user, or null when signed out. */
 export async function getMe(): Promise<Me | null> {
-  try {
-    return (await api<{ user: Me }>("/v1/auth/me")).user;
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return null;
-    throw e;
-  }
+  // /v1/auth/session answers 200 with {"user": null} when signed out (no console error on every page).
+  return (await api<{ user: Me | null }>("/v1/auth/session")).user;
 }
 
 /** Read one query-string value in the browser (avoids suspending the page on searchParams). */
