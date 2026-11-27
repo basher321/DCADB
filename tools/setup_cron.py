@@ -1,7 +1,8 @@
 """Add the DCAB cron jobs to the cPanel account if they are not there yet (idempotent).
 
 usage: python tools/setup_cron.py [--list]
-Jobs: send queued emails every 5 minutes (api/jobs/send_mail.py).
+Jobs: send queued emails every 5 minutes (api/jobs/send_mail.py); keep the website and API apps
+awake every 2 minutes (the host stops an idle app, and the next visitor then waits for it to start).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
@@ -10,6 +11,12 @@ from cpanel import CPanel
 JOBS = [
     # (minute, hour, day, month, weekday, script under ~/dcab_api)
     ("*/5", "*", "*", "*", "*", "jobs/send_mail.py"),
+]
+# Plain commands, no Python start: (minute, hour, day, month, weekday, marker, command)
+COMMANDS = [
+    ("*/2", "*", "*", "*", "*", "dcab-keep-warm",
+     "curl -s -o /dev/null --max-time 25 https://api.dcaban.org/api/health/db; "
+     "curl -s -o /dev/null --max-time 25 https://dcaban.org/ # dcab-keep-warm"),
 ]
 
 
@@ -32,6 +39,13 @@ def main(argv):
         r = c.api2("Cron", "add_line", command=cmd, minute=minute, hour=hour, day=day, month=month, weekday=weekday)
         ok = r.get("cpanelresult", {}).get("data", [{}])[0].get("status") if isinstance(r, dict) else None
         print(f"scheduled {script}: {'ok' if ok else r}")
+    for minute, hour, day, month, weekday, marker, cmd in COMMANDS:
+        if any(marker in e for e in existing):
+            print(f"already scheduled: {marker}")
+            continue
+        r = c.api2("Cron", "add_line", command=cmd, minute=minute, hour=hour, day=day, month=month, weekday=weekday)
+        ok = r.get("cpanelresult", {}).get("data", [{}])[0].get("status") if isinstance(r, dict) else None
+        print(f"scheduled {marker}: {'ok' if ok else r}")
     return 0
 
 
