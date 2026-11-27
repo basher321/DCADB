@@ -58,6 +58,8 @@ app = FastAPI(
     title="DCAB API",
     version="0.5.0",
     docs_url="/docs" if os.environ.get("API_DOCS", "1") == "1" else None,
+    # QA audit: with API_DOCS=0 (production) the endpoint list is not published either
+    openapi_url="/openapi.json" if os.environ.get("API_DOCS", "1") == "1" else None,
     redoc_url=None,
 )
 errors.install(app)

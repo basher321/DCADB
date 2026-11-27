@@ -39,7 +39,7 @@ def build_zip(src: pathlib.Path):
 def env_vars(c):
     e = c.env
     return {
-        "API_DOCS": "1",
+        "API_DOCS": "0",  # QA audit: production does not publish /docs or /openapi.json (staging does)
         "CORS_ORIGINS": "https://dcaban.org,https://www.dcaban.org,http://localhost:3000",
         "PG_DB": e["PG_DB"], "PG_USER": e["PG_USER"], "PG_PASS": e["PG_PASS"],
         "PG_HOST": "localhost",
