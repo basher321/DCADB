@@ -133,34 +133,4 @@ def send_test_email(request: Request, user: CurrentUser = Depends(require_roles(
     return {"ok": True, "sent_to": user.email}
 
 
-# --- website settings (site_settings) ------------------------------------------------------------------
-
-class SiteSettingIn(BaseModel):
-    value: dict | list | str | int | float | bool | None
-    is_public: bool = True
-
-
-@router.get("/site-settings")
-def list_site_settings(user: CurrentUser = Depends(require_roles("admin", "content_editor")),
-                       db: Session = Depends(get_db)):
-    return [dict(r) for r in db.execute(text(
-        "SELECT key, value, description, is_public, updated_at FROM dcab.site_settings ORDER BY key")).mappings()]
-
-
-@router.put("/site-settings/{key}")
-def put_site_setting(body: SiteSettingIn, request: Request,
-                     key: str = Path(pattern=r"^[a-z][a-z0-9_.]{1,60}$"),
-                     user: CurrentUser = Depends(require_roles("admin", "content_editor")),
-                     db: Session = Depends(get_db)):
-    raw = json.dumps(body.value)
-    if len(raw) > 50000:
-        raise HTTPException(422, "value is too large")
-    db.execute(text("""INSERT INTO dcab.site_settings (key, value, is_public, updated_by)
-                       VALUES (:k, CAST(:v AS jsonb), :p, :u)
-                       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, is_public = EXCLUDED.is_public,
-                                                       updated_by = EXCLUDED.updated_by"""),
-               {"k": key, "v": raw, "p": body.is_public, "u": user.id})
-    audit(db, "site_settings.updated", f"Website setting {key} changed", user.id, user.role, client_ip(request),
-          json.dumps({"key": key}))
-    db.commit()
-    return {"key": key, "value": body.value, "is_public": body.is_public}
+# Website settings (site_settings) moved to app/api/admin_settings.py (BE-09: shapes, history, admin only).

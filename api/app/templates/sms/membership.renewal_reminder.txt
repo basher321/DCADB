@@ -1,0 +1,1 @@
+DCAB: your membership {{ member_no }} ends on {{ valid_until }}. Renew in your member portal at dcaban.org.

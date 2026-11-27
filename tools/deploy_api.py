@@ -42,6 +42,9 @@ def env_vars(c):
         "UPLOAD_MAX_BYTES": "5242880",
         "SSLCOMMERZ_SANDBOX": "true",  # BE-06: sandbox until the owner goes live (deployment step)
         "API_PUBLIC_URL": "https://api.dcaban.org",  # SSLCommerz callback addresses
+        "MAIL_MODE": e.get("MAIL_MODE", "off"),   # BE-09: off until the deployment step; live only in production
+        "MAIL_REDIRECT_TO": e.get("MAIL_REDIRECT_TO", ""),
+        "SMS_MODE": "off",
         "APP_ENCRYPTION_KEY": e["APP_ENCRYPTION_KEY"],
         "DCAB_ENV": "production",
         "DCAB_EXPECTED_DB": e["PG_DB"],     # every connection is refused if it is not this database

@@ -11,14 +11,18 @@ from .api.admin_content import router as admin_content_router
 from .api.admin_finance import router as admin_finance_router
 from .api.admin_events import router as admin_events_router
 from .api.admin_media import router as admin_media_router
+from .api.admin_messages import router as admin_messages_router
 from .api.admin_members import router as admin_members_router
+from .api.admin_settings import router as admin_settings_router
 from .api.admin_training import router as admin_training_router
 from .api.certificates import router as certificates_router
+from .api.contact import router as contact_router
 from .api.admin_users import router as admin_users_router
 from .api.applications import router as applications_router
 from .api.auth import router as auth_router
 from .api.files import router as files_router
 from .api.member_events import router as member_events_router
+from .api.me_notifications import router as me_notifications_router
 from .api.member_finance import router as member_finance_router
 from .api.member_portal import router as member_portal_router
 from .api.payments import router as payments_router
@@ -27,6 +31,7 @@ from .api.membership_public import router as membership_public_router
 from .api.public_committees import router as public_committees_router
 from .api.public_content import router as public_content_router
 from .api.public_events import router as public_events_router
+from .api.public_settings import router as public_settings_router
 from .api.public_members import router as public_members_router
 from .core import errors, storage
 from .core import config as gateway_config
@@ -41,6 +46,7 @@ ALLOWED_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", "http://localhost:3
 
 dcab_logging.setup(os.environ.get("LOG_LEVEL", "INFO"))
 gateway_config.check_startup()  # staging can never be switched to the live SSLCommerz gateway
+gateway_config.check_messaging()  # BE-09: live mail/SMS only in production; redirect needs its inbox
 if os.environ.get("PG_DB"):
     storage.configure(os.environ.get("STORAGE_ROOT"))  # start-up refuses an unusable STORAGE_ROOT
 
@@ -104,3 +110,8 @@ app.include_router(public_committees_router)
 app.include_router(admin_media_router)
 app.include_router(admin_content_router)
 app.include_router(admin_committees_router)
+app.include_router(me_notifications_router)
+app.include_router(contact_router)
+app.include_router(admin_messages_router)
+app.include_router(admin_settings_router)
+app.include_router(public_settings_router)

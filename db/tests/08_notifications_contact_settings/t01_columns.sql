@@ -29,6 +29,7 @@ BEGIN
     ('contact_messages','status','text'), ('contact_messages','assigned_to','uuid'), ('contact_messages','replied_at',tz),
     ('contact_messages','ip','inet'), ('contact_messages','user_agent','text'),
     ('contact_messages','created_at',tz), ('contact_messages','updated_at',tz),
+    ('contact_messages','staff_note','text'),  -- DB-12
     ('site_settings_public_v','key','text'), ('site_settings_public_v','value','jsonb'),
     ('site_settings_public_v','updated_at',tz),
     ('leadership_v','committee_name','text'), ('leadership_v','person_id','uuid'), ('leadership_v','full_name','text'),

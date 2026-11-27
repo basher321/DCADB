@@ -1,0 +1,6 @@
+{% extends "email/base.html" %}
+{% block content %}
+{{ body | replace("{link}", "[[LINK]]") | paragraphs | replace("[[LINK]]", "the button below") }}
+<p style="margin:24px 0;"><a href="{{ link }}" style="background:#1b6b5f;color:#ffffff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block;">Confirm my email</a></p>
+<p style="font-size:12px;color:#6b7280;">If the button does not work, copy this address into your browser: {{ link }}</p>
+{% endblock %}

@@ -29,6 +29,7 @@ else:
 from app.cli import main  # noqa: E402
 
 if not args or args[0] not in ("expire-members", "queue-renewal-reminders", "cancel-stale-payments",
-                               "reconcile-payments", "cancel-unpaid-registrations"):
+                               "reconcile-payments", "cancel-unpaid-registrations", "run-daily-jobs",
+                               "send-outbox"):
     sys.exit(__doc__)
 sys.exit(main(args))

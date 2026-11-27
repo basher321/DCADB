@@ -20,6 +20,8 @@ os.environ.update({
     "UPLOAD_MAX_BYTES": "5242880",
     "SSLCOMMERZ_SANDBOX": "true",
     "API_PUBLIC_URL": "https://api.dcaban.org",
+    "MAIL_MODE": "off",  # tests switch modes themselves; the fake SMTP server never reaches the network
+    "SMS_MODE": "off",
     "PUBLIC_BASE_URL": "https://dcaban.org",
     "OUTBOX_LINK_KEY": "b3V0Ym94LWxpbmsta2V5LWZvci10ZXN0cy1vbmx5LTA=",  # test-only key
     "SESSION_COOKIE_DOMAIN": "",

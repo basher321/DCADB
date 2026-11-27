@@ -58,3 +58,35 @@ def gateway_config(db) -> GatewayConfig:
             raise GatewayNotConfigured("live gateway mode is not allowed on this server")
         return GatewayConfig(store_id, password, sandbox=False)
     return GatewayConfig(store_id, password, sandbox=True)
+
+
+# --- BE-09 mail and SMS switches (server environment; no secrets here) ---------------------------------------------
+# The SMTP account itself is entered on the admin Settings page (DB-10, owner decision).
+
+def mail_mode() -> str:
+    return (os.environ.get("MAIL_MODE") or "off").strip().lower()
+
+
+def mail_redirect_to() -> str | None:
+    return (os.environ.get("MAIL_REDIRECT_TO") or "").strip() or None
+
+
+def sms_mode() -> str:
+    return (os.environ.get("SMS_MODE") or "off").strip().lower()
+
+
+def sms_provider() -> str:
+    return (os.environ.get("SMS_PROVIDER") or "none").strip().lower()
+
+
+def check_messaging() -> None:
+    if mail_mode() not in ("off", "redirect", "live"):
+        raise RuntimeError("setting MAIL_MODE must be off, redirect or live")
+    if sms_mode() not in ("off", "log", "live"):
+        raise RuntimeError("setting SMS_MODE must be off, log or live")
+    if mail_mode() == "live" and not is_production():
+        raise RuntimeError("setting MAIL_MODE=live is only allowed when DCAB_ENV is production")
+    if sms_mode() == "live" and not is_production():
+        raise RuntimeError("setting SMS_MODE=live is only allowed when DCAB_ENV is production")
+    if mail_mode() == "redirect" and not mail_redirect_to():
+        raise RuntimeError("setting MAIL_MODE=redirect needs MAIL_REDIRECT_TO")

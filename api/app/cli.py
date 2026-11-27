@@ -178,6 +178,104 @@ def run_job(name: str, day: str | None) -> int:
     return 0
 
 
+DAILY_JOBS = ("expire-members", "queue-renewal-reminders", "cancel-unpaid-registrations", "cancel-stale-payments",
+              "reconcile-payments")
+
+
+def _job_functions():
+    from .services import membership_jobs, payment_service, registration_service, training_service  # noqa: F401
+    return {
+        "expire-members": lambda db, day: membership_jobs.expire_members(db, day),
+        "queue-renewal-reminders": lambda db, day: membership_jobs.queue_renewal_reminders(db, day),
+        "cancel-unpaid-registrations": lambda db, day: registration_service.cancel_unpaid(db),
+        "cancel-stale-payments": lambda db, day: payment_service.cancel_stale(db),
+        "reconcile-payments": lambda db, day: payment_service.reconcile(db),
+    }
+
+
+def daily_jobs(db, day, jobs: dict | None = None) -> list[tuple[str, bool, str]]:
+    """BE-09 run-daily-jobs: each job in its own transaction; a failing job is logged and the rest
+    still run. Returns [(name, ok, result)]."""
+    import logging
+    jobs = jobs or _job_functions()
+    results = []
+    for name in DAILY_JOBS:
+        try:
+            out = jobs[name](db, day)
+            db.commit()
+            results.append((name, True, str(out)))
+        except Exception as e:
+            db.rollback()
+            logging.getLogger("dcab.jobs").exception(f"daily job {name} failed")
+            results.append((name, False, f"{type(e).__name__}: {str(e)[:200]}"))
+    return results
+
+
+def _connected_db(SessionLocal):
+    from sqlalchemy import text
+    db = SessionLocal()
+    current = db.execute(text("SELECT current_database()")).scalar_one()
+    if current != os.environ.get("DCAB_EXPECTED_DB"):
+        db.close()
+        print("refused: the connected database is not DCAB_EXPECTED_DB", file=sys.stderr)
+        return None, current
+    return db, current
+
+
+def run_daily(day: str | None) -> int:
+    from datetime import date
+
+    _load_server_env()
+    from .core.numbers import dhaka_today
+    from .db import SessionLocal
+
+    try:
+        today = date.fromisoformat(day) if day else dhaka_today()
+    except ValueError:
+        print("refused: --date must be YYYY-MM-DD", file=sys.stderr)
+        return 2
+    db, current = _connected_db(SessionLocal)
+    if db is None:
+        return 3
+    with db:
+        results = daily_jobs(db, today)
+    for name, ok, out in results:
+        print(f"{name}: {'ok' if ok else 'FAILED'} {out}")
+    return 0 if all(ok for _, ok, _ in results) else 1
+
+
+def send_outbox(once: bool) -> int:
+    import signal
+    import time
+
+    _load_server_env()
+    from .core import config
+    from .db import SessionLocal
+    from .services import outbox_sender
+
+    config.check_messaging()
+    stop = {"now": False}
+
+    def _stop(*_):
+        stop["now"] = True  # finish the current message, then stop
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+    db, current = _connected_db(SessionLocal)
+    if db is None:
+        return 3
+    with db:
+        while True:
+            c = outbox_sender.run_once(db)
+            print(f"send-outbox in {current}: sent {c['sent']}, failed {c['failed']}, cancelled {c['cancelled']}, "
+                  f"left queued {c['left_queued']}" + (f" ({c['stopped']})" if c["stopped"] else ""), flush=True)
+            if once or stop["now"]:
+                return 0
+            for _ in range(15):
+                if stop["now"]:
+                    return 0
+                time.sleep(1)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -192,7 +290,15 @@ def main(argv=None) -> int:
     for job in jobs:
         pj = sub.add_parser(job, help=f"daily membership job: {job}")
         pj.add_argument("--date", help="YYYY-MM-DD (default: today in Asia/Dhaka)")
+    pd = sub.add_parser("run-daily-jobs", help="run all daily jobs in order")
+    pd.add_argument("--date", help="YYYY-MM-DD (default: today in Asia/Dhaka)")
+    po = sub.add_parser("send-outbox", help="send queued emails and SMS")
+    po.add_argument("--once", action="store_true", help="one round, then stop")
     args = parser.parse_args(argv)
+    if args.command == "run-daily-jobs":
+        return run_daily(args.date)
+    if args.command == "send-outbox":
+        return send_outbox(args.once)
     if args.command in jobs:
         return run_job(args.command, args.date)
     if args.command == "create-super-admin":

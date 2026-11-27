@@ -103,11 +103,15 @@ def test_about_page(client):
     assert client.get("/v1/public/pages/Bad_Slug").status_code == 422
 
 
-def test_posts_hide_drafts_and_future(client):
+def test_posts_hide_drafts_and_future(client, db):
     r = client.get("/v1/public/posts?limit=100").json()
     slugs = {p["slug"] for p in r["items"]}
-    for n in range(12, 31):  # scheduled (12-16), drafts (17-24), archived (25-30)
-        assert f"sample-post-{n}" not in slugs
+    # drafts (17-24), archived (25-30) and posts still scheduled for later (12-16 were seeded a few days
+    # ahead, so which of them are still in the future depends on today's date)
+    hidden = set(db.execute(text("""SELECT slug FROM dcab.posts WHERE slug LIKE 'sample-post-%'
+                                    AND (status <> 'published' OR published_at > now())""")).scalars())
+    assert {f"sample-post-{n}" for n in range(17, 31)} <= hidden
+    assert not (slugs & hidden)
     assert r["items"][0]["is_pinned"] is True
     notices = client.get("/v1/public/posts?kind=notice&limit=10").json()["items"]
     assert notices and all(p["kind"] == "notice" for p in notices)

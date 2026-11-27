@@ -76,12 +76,51 @@ def test_mail_not_configured(client, db):
     assert send_queued(db)["skipped"] == "mail not configured"
 
 
-def test_website_settings_editable_by_content_staff(client, db):
+def test_website_settings_editable_by_admin(client, db):
+    """BE-09: site settings are admin-only (content editors no longer)."""
     assert client.put("/v1/admin/site-settings/contact", json={"value": {"address": "X"}},
                       headers=signed_in(db, "member")).status_code == 403
-    h = signed_in(db, "content_editor")
+    assert client.put("/v1/admin/site-settings/contact", json={"value": {"address": "X"}},
+                      headers=signed_in(db, "content_editor")).status_code == 403
+    h = signed_in(db, "admin")
     new = {"address": "Dhaka, Bangladesh", "email": "info@dcaban.org", "phone": "+8801712345678"}
     assert client.put("/v1/admin/site-settings/contact", json={"value": new}, headers=h).status_code == 200
     assert client.get("/v1/public/settings").json()["contact"] == new
     listed = client.get("/v1/admin/site-settings", headers=h).json()
     assert any(s["key"] == "home.portals" for s in listed)
+
+
+# --- BE-09 site settings (specs/backend/09_notifications_messages.md contract 6) ---------------------------------
+
+def test_public_settings_show_public_keys(client, db):
+    r = client.get("/v1/settings/public")
+    assert r.status_code == 200 and r.headers["cache-control"] == "public, max-age=60"
+    public = set(db.execute(text("SELECT key FROM dcab.site_settings WHERE is_public")).scalars())
+    private = set(db.execute(text("SELECT key FROM dcab.site_settings WHERE NOT is_public")).scalars())
+    assert set(r.json()) == public and not (set(r.json()) & private)
+
+
+def test_site_setting_shapes(client, db):
+    h = signed_in(db, "admin")
+    r = client.put("/v1/admin/site-settings/contact.phone", json={"value": "12345"}, headers=h)
+    assert r.status_code == 422
+    assert client.put("/v1/admin/site-settings/no.such.key", json={"value": "x"}, headers=h).status_code == 404
+    r = client.put("/v1/admin/site-settings/contact.address", json={"value": "Room 4, door password 1234"}, headers=h)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "secret_not_allowed"
+    assert client.put("/v1/admin/site-settings/social.linkedin_url", json={"value": "http://x.example"},
+                      headers=h).status_code == 422
+    r = client.put("/v1/admin/site-settings/contact.phone", json={"value": "01712-345678"}, headers=h)
+    assert r.status_code == 200 and r.json()["value"] == "+8801712345678"
+
+
+def test_site_setting_change_writes_revision_and_audit(client, db):
+    h = signed_in(db, "admin")
+    assert client.put("/v1/admin/site-settings/site.tagline", json={"value": "First tagline"}, headers=h).status_code == 200
+    assert client.put("/v1/admin/site-settings/site.tagline", json={"value": "Second tagline"}, headers=h).status_code == 200
+    revs = client.get("/v1/admin/site-settings/site.tagline/revisions", headers=h).json()
+    assert "First tagline" in [r["value"] for r in revs]  # the value before the second change
+    audits = db.execute(text("""SELECT count(*) FROM dcab.audit_logs WHERE action = 'settings.changed'
+                                AND details->>'key' = 'site.tagline' AND occurred_at = now()""")).scalar_one()
+    assert audits == 2
+    assert client.get("/v1/admin/site-settings/site.tagline/revisions",
+                      headers=signed_in(db, "content_editor")).status_code == 403
