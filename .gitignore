@@ -12,3 +12,5 @@ build/
 staticfiles/
 # Office lock files
 ~$*
+# BE-11: files rendered for one environment by deploy/render.sh
+deploy/out/

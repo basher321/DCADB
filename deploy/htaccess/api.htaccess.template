@@ -1,0 +1,21 @@
+# BEGIN DCAB (deploy/htaccess/api.htaccess.template, __ENV__, __DOMAIN__)
+# Installed by deploy/install.py; only the text between BEGIN DCAB and END DCAB is ever replaced.
+<IfModule mod_headers.c>
+Header always set Strict-Transport-Security "max-age=__HSTS__"
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "DENY"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+__ROBOTS__
+# The API sets its own Cache-Control; the host must not add a 30-day cache to API answers.
+Header unset Expires
+</IfModule>
+<IfModule mod_expires.c>
+ExpiresActive Off
+</IfModule>
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+# END DCAB

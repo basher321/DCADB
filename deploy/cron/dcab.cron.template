@@ -1,0 +1,6 @@
+# DCAB scheduled jobs for __ENV__ (deploy/cron/dcab.cron.template). Server clock: Asia/Dhaka (+06).
+# One job per line: minute hour day month weekday | command. deploy/install.py adds missing lines only.
+*/5 * * * *|cd __ROOT__ && __ENVFILE____PY__ __ROOT__/jobs/send_mail.py >/dev/null 2>&1
+30 2 * * *|cd __ROOT__ && __ENVFILE____PY__ __ROOT__/jobs/membership_job.py run-daily-jobs >/dev/null 2>&1
+*/15 * * * *|cd __ROOT__ && __ENVFILE____PY__ __ROOT__/jobs/membership_job.py reconcile-payments >/dev/null 2>&1; __ENVFILE____PY__ __ROOT__/jobs/membership_job.py cancel-stale-payments >/dev/null 2>&1
+__BACKUP__

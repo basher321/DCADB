@@ -5,7 +5,7 @@ through the cPanel Python app runner (no SSH or remote PostgreSQL on this host).
 Exit code = the remote tool's exit code.
 
   remote_db.py setup-config            write ~/.dcab_db.json (mode 600) from .deploy.env
-  remote_db.py migrate [--live] [--dry-run]
+  remote_db.py migrate [--live] [--dry-run] [--src <dir>]   (--src: the db/ of an exported release tag)
   remote_db.py test <dir>
   remote_db.py sql <staging|live> <read-only query>
 """
@@ -16,12 +16,12 @@ from cpanel import CPanel, ROOT
 APP_ROOT = "dcab_api"
 
 
-def sync_db(c):
+def sync_db(c, root=ROOT):
     out = pathlib.Path(tempfile.gettempdir()) / "dcab_db.zip"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in (ROOT / "db").rglob("*"):
+        for p in (root / "db").rglob("*"):
             if p.is_file() and "__pycache__" not in p.parts:
-                z.write(p, ("db" / p.relative_to(ROOT / "db")).as_posix())
+                z.write(p, ("db" / p.relative_to(root / "db")).as_posix())
     names = {f["file"] for f in c.uapi("Fileman", "list_files", dir=APP_ROOT)}
     if "db" in names:  # replace wholesale so deleted files don't linger on the server
         c.delete(f"{c.home}/{APP_ROOT}/db")
@@ -68,5 +68,12 @@ if __name__ == "__main__":
         sys.exit(0)
     if a[:1] == ["sql"]:
         a = ["sql", a[1], base64.b64encode(" ".join(a[2:]).encode()).decode()]
-    sync_db(c)
+    root = ROOT
+    if "--src" in a:
+        i = a.index("--src")
+        root = pathlib.Path(a[i + 1])
+        del a[i:i + 2]
+        if not (root / "db" / "migrations").is_dir():
+            sys.exit(f"not a project folder with db/migrations: {root}")
+    sync_db(c, root)
     sys.exit(run(c, a))

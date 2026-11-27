@@ -1,6 +1,9 @@
 """Build D:\\DCAB\\web (Next.js standalone) and deploy it to the Node app on dcaban.org.
 
-usage: python tools/deploy_web.py [--create] [--no-build]
+usage: python tools/deploy_web.py [--create] [--no-build] [--src <dir>]
+
+--src <dir>: build the web/ folder of an exported release tag (BE-11 deploy/release.py); its
+packages are installed with npm ci first.
 
 The app code lives in /home/dcenter/dcab_web; public_html stays the document root and keeps its
 own files (dcaban-bimi.svg must never be removed).
@@ -14,6 +17,16 @@ STANDALONE = WEB / ".next" / "standalone"
 APP_ROOT = "dcab_web"
 DOMAIN = "dcaban.org"
 NODE_MAJOR = "24"
+
+
+def use_source(src: pathlib.Path) -> None:
+    global WEB, STANDALONE
+    WEB = src / "web"
+    STANDALONE = WEB / ".next" / "standalone"
+    if not (WEB / "package.json").is_file():
+        sys.exit(f"not a web folder: {WEB}")
+    if not (WEB / "node_modules").is_dir():
+        subprocess.run("npm ci", cwd=WEB, shell=True, check=True)
 
 
 def build():
@@ -36,6 +49,8 @@ def build_zip():
 
 
 def main(argv):
+    if "--src" in argv:
+        use_source(pathlib.Path(argv[argv.index("--src") + 1]))
     if "--no-build" not in argv:
         build()
     c = CPanel()
