@@ -17,7 +17,7 @@ BEGIN
   SELECT * INTO r FROM dcab.partner_organization_public_v WHERE slug = 'bitpfc';
   IF r.name <> 'Bangladesh ICT Professional Friends Club' OR r.accent <> 'teal' OR r.icon <> U&'\+01F91D'
      OR jsonb_array_length(r.facts) <> 3
-     OR r.facts -> 0 ->> 'value' <> 'Saleh Mobin (as reported in 2023)' THEN
+     OR r.facts -> 0 ->> 'label' <> 'Founder & President' OR r.facts -> 0 ->> 'value' <> 'Md. Feroz Alam' THEN
     RAISE EXCEPTION 't10_partner_organizations: bitpfc row differs from the reference';
   END IF;
   RAISE NOTICE 'OK t10_partner_organizations';

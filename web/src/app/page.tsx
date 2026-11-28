@@ -55,7 +55,7 @@ export default async function Home() {
           </div>
           <div>
             <b>{committees.length}</b>
-            <span>Committees</span>
+            <span>Committee</span>
           </div>
           <div>
             <b>{upcoming.total}</b>

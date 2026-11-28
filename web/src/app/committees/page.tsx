@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Empty, PageHead } from "@/components/sections";
 import { getCommittees } from "@/lib/live";
 
-export const metadata: Metadata = { title: "Committees" };
+export const metadata: Metadata = { title: "Committee" };
 
 const KIND: Record<string, string> = { central: "Central", sub: "Sub-committee", divisional: "Divisional" };
 
@@ -10,7 +10,7 @@ export default async function Committees() {
   const rows = await getCommittees();
   return (
     <>
-      <PageHead title="Committees" sub="Central, sub and divisional committees at work." />
+      <PageHead title="Committee" sub="Central, sub and divisional committees at work." />
       {rows.length ? (
         <div className="grid g3">
           {rows.map((c) => (
@@ -22,7 +22,7 @@ export default async function Committees() {
           ))}
         </div>
       ) : (
-        <Empty>Committees will be listed here.</Empty>
+        <Empty>Committee will be listed here.</Empty>
       )}
     </>
   );

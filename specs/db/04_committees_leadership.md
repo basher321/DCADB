@@ -20,7 +20,7 @@ Positions, in website serial order (rank):
   2 sr_vice_president   Sr. Vice President
   3 vice_president      Vice President
   4 director            Director
-  5 adviser             Advisers
+  5 adviser             Advisor
   6 general_secretary   General Secretary
   7 joint_secretary     Joint Secretary
   8 treasurer           Treasurer

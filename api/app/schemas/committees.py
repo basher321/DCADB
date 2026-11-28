@@ -9,7 +9,7 @@ from .applications import Division
 
 Position = Literal["founder_president", "sr_vice_president", "vice_president", "director", "adviser",
                    "general_secretary", "joint_secretary", "treasurer", "executive_member", "founding_member",
-                   "convener", "member"]
+                   "lifetime_general_member", "convener", "member"]
 
 
 class _In(BaseModel):

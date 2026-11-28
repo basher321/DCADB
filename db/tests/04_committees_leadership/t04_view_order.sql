@@ -9,7 +9,8 @@ BEGIN
   -- inserted in reverse order on purpose
   INSERT INTO dcab.committee_members (committee_id, full_name, position, position_order) VALUES
     (com, 'Member Two', 'member', 2), (com, 'Member One', 'member', 1),
-    (com, 'Convener P', 'convener', 0), (com, 'Founding F', 'founding_member', 0),
+    (com, 'Convener P', 'convener', 0), (com, 'Lifetime L', 'lifetime_general_member', 0),
+    (com, 'Founding F', 'founding_member', 0),
     (com, 'Exec E', 'executive_member', 0), (com, 'Treasurer T', 'treasurer', 0),
     (com, 'Joint J', 'joint_secretary', 0), (com, 'General G', 'general_secretary', 0),
     (com, 'Adviser A', 'adviser', 0), (com, 'Director D', 'director', 0),
@@ -20,9 +21,10 @@ BEGIN
                     ORDER BY position_rank, position_order, full_name) INTO got
   FROM dcab.committee_public_v WHERE committee_slug = 't04-sub';
   want := '1:Founder & President:Founder Z|2:Sr. Vice President:Senior S|3:Vice President:Vice V|'
-       || '4:Director:Director D|5:Advisers:Adviser A|6:General Secretary:General G|'
+       || '4:Director:Director D|5:Advisor:Adviser A|6:General Secretary:General G|'
        || '7:Joint Secretary:Joint J|8:Treasurer:Treasurer T|9:Executive Member:Exec E|'
-       || '10:Founding Members:Founding F|11:Convener:Convener P|12:Member:Member One|12:Member:Member Two';
+       || '10:Founding Members:Founding F|11:Lifetime General Member:Lifetime L|12:Convener:Convener P|'
+       || '13:Member:Member One|13:Member:Member Two';
   IF got IS DISTINCT FROM want THEN RAISE EXCEPTION 't04_view_order: got %', got; END IF;
 END
 $$;

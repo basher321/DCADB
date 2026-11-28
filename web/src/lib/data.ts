@@ -8,7 +8,7 @@ export const NAV: { label: string; links: NavLink[] }[] = [
     links: [
       { href: "/about", label: "About" },
       { href: "/leadership", label: "Leadership" },
-      { href: "/committees", label: "Committees" },
+      { href: "/committees", label: "Committee" },
       { href: "/cab", label: "Cloud Association of Bangladesh" },
       { href: "/bitpfc", label: "Bangladesh ICT Professional Friends Club" },
     ],
@@ -94,7 +94,7 @@ export const ORGS: Record<"cab" | "bitpfc", Org> = {
     bg: "linear-gradient(135deg,#0f4d44,#3aa38f)",
     short: "A professional community that brings IT and ICT professionals of Bangladesh together for networking, knowledge sharing and collaboration.",
     facts: [
-      ["Founder president", "Saleh Mobin (as reported in 2023)"],
+      ["Founder & President", "Md. Feroz Alam"],
       ["Conference", "3rd IT Conference, 10 March 2023, Hotel Sarina, Banani, Dhaka"],
       ["Focus", "IT conferences and professional networking; supports the Smart Bangladesh 2041 vision"],
     ],

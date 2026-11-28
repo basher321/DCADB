@@ -23,16 +23,17 @@ const POSITIONS: [string, string][] = [
   ["sr_vice_president", "Sr. Vice President"],
   ["vice_president", "Vice President"],
   ["director", "Director"],
-  ["adviser", "Advisers"],
+  ["adviser", "Advisor"],
   ["general_secretary", "General Secretary"],
   ["joint_secretary", "Joint Secretary"],
   ["treasurer", "Treasurer"],
   ["founding_member", "Founding Members"],
+  ["lifetime_general_member", "Lifetime General Member"],
 ];
 /** Names for positions saved earlier that are not offered for new people. */
 const OTHER: Record<string, string> = { executive_member: "Executive Member", convener: "Convener", member: "Member" };
 const LABEL = { ...Object.fromEntries(POSITIONS), ...OTHER } as Record<string, string>;
-const RANK = Object.fromEntries([...POSITIONS.slice(0, 8), ["executive_member"], POSITIONS[8], ["convener"], ["member"]].map(([k], i) => [k, i])) as Record<string, number>;
+const RANK = Object.fromEntries([...POSITIONS.slice(0, 8), ["executive_member"], POSITIONS[8], POSITIONS[9], ["convener"], ["member"]].map(([k], i) => [k, i])) as Record<string, number>;
 const KINDS = { central: "Executive (central) committee", sub: "Sub committee", divisional: "Divisional committee" } as const;
 const DIVISIONS = ["dhaka", "chattogram", "rajshahi", "khulna", "barishal", "sylhet", "rangpur", "mymensingh"];
 const STAFF: Me["role"][] = ["admin", "super_admin", "content_editor"];
