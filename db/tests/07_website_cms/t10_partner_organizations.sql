@@ -10,7 +10,9 @@ BEGIN
   SELECT * INTO r FROM dcab.partner_organization_public_v WHERE slug = 'cab';
   IF r.name <> 'Cloud Association of Bangladesh' OR r.accent <> 'navy' OR r.icon <> U&'\2601\FE0F'
      OR jsonb_array_length(r.facts) <> 0
-     OR r.short_text <> 'An association for the cloud computing community of Bangladesh, bringing professionals, companies and learners together around cloud technology.' THEN
+     OR r.short_text <> 'Congratulations and Welcome to Cloud Association of Bangladesh!' || chr(10) || chr(10)
+        || 'The Cloud Association is a Bangladesh, nonprofit member organization that shall promote the '
+        || 'development of cloud computing technology and related matters.' THEN
     RAISE EXCEPTION 't10_partner_organizations: cab row differs from the reference';
   END IF;
 
