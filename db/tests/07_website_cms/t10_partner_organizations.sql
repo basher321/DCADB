@@ -18,8 +18,8 @@ BEGIN
   IF r.name <> 'Bangladesh ICT Professional Friends Club' OR r.accent <> 'teal' OR r.icon <> U&'\+01F91D'
      OR jsonb_array_length(r.facts) <> 3
      OR r.facts -> 0 ->> 'label' <> 'Founder & President' OR r.facts -> 0 ->> 'value' <> 'Md. Feroz Alam'
-     OR r.short_text NOT LIKE 'A professional community that brings IT and ICT professionals of Bangladesh together%'
-     OR strpos(r.short_text, 'Congratulations and Welcome to Bangladesh ICT Professional Friends Club!') = 0 THEN
+     OR r.short_text NOT LIKE 'Congratulations and Welcome to Bangladesh ICT Professional Friends Club!%'
+     OR strpos(r.short_text, 'A professional community that brings IT and ICT professionals') > 0 THEN
     RAISE EXCEPTION 't10_partner_organizations: bitpfc row differs from the reference';
   END IF;
   RAISE NOTICE 'OK t10_partner_organizations';
