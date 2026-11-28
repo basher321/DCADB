@@ -14,6 +14,7 @@ BEGIN
     (com, 'Exec E', 'executive_member', 0), (com, 'Treasurer T', 'treasurer', 0),
     (com, 'Joint J', 'joint_secretary', 0), (com, 'General G', 'general_secretary', 0),
     (com, 'Adviser A', 'adviser', 0), (com, 'Director D', 'director', 0),
+    (com, 'VPGS Q', 'vice_president_general_secretary', 0),
     (com, 'Vice V', 'vice_president', 0), (com, 'Senior S', 'sr_vice_president', 0),
     (com, 'Founder Z', 'founder_president', 0);
 
@@ -21,10 +22,11 @@ BEGIN
                     ORDER BY position_rank, position_order, full_name) INTO got
   FROM dcab.committee_public_v WHERE committee_slug = 't04-sub';
   want := '1:Founder & President:Founder Z|2:Sr. Vice President:Senior S|3:Vice President:Vice V|'
-       || '4:Director:Director D|5:Advisor:Adviser A|6:General Secretary:General G|'
-       || '7:Joint Secretary:Joint J|8:Treasurer:Treasurer T|9:Executive Member:Exec E|'
-       || '10:Founding Members:Founding F|11:Lifetime General Member:Lifetime L|12:Convener:Convener P|'
-       || '13:Member:Member One|13:Member:Member Two';
+       || '4:Vice President & General Secretary:VPGS Q|'
+       || '5:Director:Director D|6:Advisor:Adviser A|7:General Secretary:General G|'
+       || '8:Joint Secretary:Joint J|9:Treasurer:Treasurer T|10:Executive Member:Exec E|'
+       || '11:Founding Members:Founding F|12:Lifetime General Member:Lifetime L|13:Convener:Convener P|'
+       || '14:Member:Member One|14:Member:Member Two';
   IF got IS DISTINCT FROM want THEN RAISE EXCEPTION 't04_view_order: got %', got; END IF;
 END
 $$;

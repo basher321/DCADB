@@ -22,6 +22,7 @@ const POSITIONS: [string, string][] = [
   ["founder_president", "Founder & President"],
   ["sr_vice_president", "Sr. Vice President"],
   ["vice_president", "Vice President"],
+  ["vice_president_general_secretary", "Vice President & General Secretary"],
   ["director", "Director"],
   ["adviser", "Advisor"],
   ["general_secretary", "General Secretary"],
