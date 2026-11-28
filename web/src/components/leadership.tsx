@@ -10,6 +10,16 @@ const Photo = ({ p }: { p: Leader }) => (
   </div>
 );
 
+/** Group headings and the singular shown on each person's card, where they differ from the position name. */
+const HEADING: Record<string, string> = {
+  Advisor: "Advisory Panel",
+  "Executive Member": "Executive Members",
+  "Lifetime General Member": "Lifetime General Members",
+};
+const CARD: Record<string, string> = { "Founding Members": "Founding Member" };
+const heading = (role: string) => HEADING[role] || role;
+const card = (role: string) => CARD[role] || role;
+
 /** Leadership grouped by position (Founder & President, Sr. Vice President, ... Founding Members, in the order
  *  the API gives), each group under its own heading, up to 4 per row, each with a "View Profile" popup. */
 export function LeadershipGrid({ leaders: LEADERS }: { leaders: Leader[] }) {
@@ -27,14 +37,14 @@ export function LeadershipGrid({ leaders: LEADERS }: { leaders: Leader[] }) {
   return (
     <>
       {rows.map(([a, b]) => (
-        <section key={a} aria-label={LEADERS[a].role}>
-          <h3 style={{ margin: "26px 0 14px" }}>{LEADERS[a].role}</h3>
+        <section key={a} aria-label={heading(LEADERS[a].role)}>
+          <h3 style={{ margin: "26px 0 14px" }}>{heading(LEADERS[a].role)}</h3>
           <div className="ld-row">
             {LEADERS.slice(a, b).map((l, k) => (
               <div className="ld-c" key={a + k}>
                 <Photo p={l} />
                 <div className="ld-n">{l.name}</div>
-                <div className="ld-r">{l.role}</div>
+                <div className="ld-r">{card(l.role)}</div>
                 <span className="ld-t">{l.tag || ""}</span>
                 <button
                   type="button"
@@ -53,7 +63,7 @@ export function LeadershipGrid({ leaders: LEADERS }: { leaders: Leader[] }) {
           <div className="ld-pop">
             <Photo p={p} />
             <div className="ld-n">{p.name}</div>
-            <div className="ld-r">{p.role}</div>
+            <div className="ld-r">{card(p.role)}</div>
             {p.tag && <span className="ld-t">{p.tag}</span>}
             {p.bio && <p>{p.bio}</p>}
             {p.email && <a href={`mailto:${p.email}`}>{p.email}</a>}
