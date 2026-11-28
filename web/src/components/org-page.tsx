@@ -33,7 +33,7 @@ export async function OrgPage({ k }: { k: keyof typeof ORGS }) {
         </div>
         <div className="org-r">
           <h2>{o.name}</h2>
-          <p>{o.short}</p>
+          <p style={{ whiteSpace: "pre-line" }}>{o.short}</p>
           {o.facts.length > 0 && (
             <div className="org-f">
               {o.facts.map(([label, value]) => (
