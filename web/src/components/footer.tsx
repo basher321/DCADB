@@ -11,12 +11,14 @@ const Pic = () => (
 );
 
 export const LINKEDIN = "https://www.linkedin.com/company/data-center-association-of-bangladesh/";
+export const FACEBOOK = "https://www.facebook.com/profile.php?id=61550878036822";
 
 type Contact = { address?: string | null; email?: string | null; phone?: string | null };
 
 export function Footer({ logo = "/logo-white.png", settings = {} }: { logo?: string; settings?: Record<string, unknown> }) {
   const c = (settings.contact as Contact) || {};
   const linkedin = ((settings.social as Record<string, string>) || {}).linkedin || LINKEDIN;
+  const facebook = ((settings.social as Record<string, string>) || {}).facebook || FACEBOOK;
   return (
     <footer>
       <div className="ft">
@@ -37,6 +39,9 @@ export function Footer({ logo = "/logo-white.png", settings = {} }: { logo?: str
                 {c.phone && <span>☎️ {c.phone}</span>}
                 <a href={linkedin} target="_blank" rel="noopener" style={{ color: "#c4d4ee" }}>
                   in LinkedIn: Data Center Association of Bangladesh
+                </a>
+                <a href={facebook} target="_blank" rel="noopener" style={{ color: "#c4d4ee" }}>
+                  f Facebook: Data Center Association of Bangladesh
                 </a>
               </div>
             </div>

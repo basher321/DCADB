@@ -150,16 +150,26 @@ const POSITION_ORDER: [string, string][] = [
 
 /** BE-13: the leadership cards plus one empty card (placeholder image, position name) for each position the admin
  *  selected (setting leadership.placeholder_positions) that nobody holds, in rank order. */
+const PLACEHOLDER = "/leader-placeholder.svg";
+/** Owner 2026-11-29: positions the Leadership page always shows (an empty card when nobody holds them; the
+ *  placeholder image when the holder has no photo), and the panel heading they are grouped under. */
+const ALWAYS: Record<string, string> = {
+  vice_president: "Vice President",
+  general_secretary: "Secretarial Panel",
+  joint_secretary: "Secretarial Panel",
+};
+
 export const toLeadersWithEmpty = (rows: Leader[], settings: Record<string, unknown>): LeaderCard[] => {
   const v = settings["leadership.placeholder_positions"];
   const picked = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  if (!picked.length) return toLeaders(rows);
   const known = new Set(POSITION_ORDER.map(([k]) => k));
   const out: LeaderCard[] = [];
   for (const [code, label] of POSITION_ORDER) {
     const held = rows.filter((r) => r.position === code);
-    if (held.length) out.push(...toLeaders(held));
-    else if (picked.includes(code)) out.push({ name: "", role: label, img: "/leader-placeholder.svg", empty: true });
+    const group = ALWAYS[code];
+    if (held.length)
+      out.push(...toLeaders(held).map((l) => (group ? { ...l, group, img: l.img || PLACEHOLDER } : l)));
+    else if (group || picked.includes(code)) out.push({ name: "", role: label, img: PLACEHOLDER, empty: true, group });
   }
   return [...out, ...toLeaders(rows.filter((r) => !known.has(r.position)))];
 };

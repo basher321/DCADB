@@ -55,7 +55,7 @@ const poster = (a: string, b: string, label: string) =>
   `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 1000'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23${a}'/><stop offset='1' stop-color='%23${b}'/></linearGradient></defs><rect width='800' height='1000' fill='url(%23g)'/><text x='400' y='510' text-anchor='middle' font-family='sans-serif' font-size='44' fill='white' fill-opacity='.85'>${label}</text></svg>`;
 export type Update = { kind: "Blog" | "Video" | "Post"; img: string; title: string; date: string; href: string; video?: string };
 // LEADERSHIP — 10 people shown as a pyramid: 1 + 2 + 3 + 4.
-export type Leader = { name: string; role: string; img?: string; tag?: string; bio?: string; email?: string; phone?: string; empty?: boolean };
+export type Leader = { name: string; role: string; img?: string; tag?: string; bio?: string; email?: string; phone?: string; empty?: boolean; group?: string };
 // MEMBER BENEFITS — photo 8:9 (800×900).
 export const MB_IMG =
   "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 900'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%2313294b'/><stop offset='1' stop-color='%231b6b5f'/></linearGradient></defs><rect width='800' height='900' fill='url(%23g)'/><text x='400' y='460' text-anchor='middle' font-family='sans-serif' font-size='40' fill='white' fill-opacity='.85'>Member photo 8:9</text></svg>";

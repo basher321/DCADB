@@ -17,8 +17,9 @@ const HEADING: Record<string, string> = {
   "Lifetime General Member": "Lifetime General Members",
 };
 const CARD: Record<string, string> = { "Founding Members": "Founding Member" };
-const heading = (role: string) => HEADING[role] || role;
 const card = (role: string) => CARD[role] || role;
+/** A card's group heading: its panel (Leadership page: Vice President, Secretarial Panel) or its position. */
+const heading = (l: Leader) => l.group || HEADING[l.role] || l.role;
 
 /** Leadership grouped by position (Founder & President, Sr. Vice President, ... Founding Members, in the order
  *  the API gives), each group under its own heading, up to 4 per row, each with a "View Profile" popup. */
@@ -26,7 +27,7 @@ export function LeadershipGrid({ leaders: LEADERS }: { leaders: Leader[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const rows: [number, number][] = [];
   LEADERS.forEach((l, i) => {
-    if (i && LEADERS[i - 1].role === l.role) rows[rows.length - 1][1] = i + 1;
+    if (i && heading(LEADERS[i - 1]) === heading(l)) rows[rows.length - 1][1] = i + 1;
     else rows.push([i, i + 1]);
   });
   const p = open === null ? null : LEADERS[open];
@@ -37,8 +38,8 @@ export function LeadershipGrid({ leaders: LEADERS }: { leaders: Leader[] }) {
   return (
     <>
       {rows.map(([a, b]) => (
-        <section key={a} aria-label={heading(LEADERS[a].role)}>
-          <h3 style={{ margin: "26px 0 14px" }}>{heading(LEADERS[a].role)}</h3>
+        <section key={a} aria-label={heading(LEADERS[a])}>
+          <h3 style={{ margin: "26px 0 14px" }}>{heading(LEADERS[a])}</h3>
           <div className="ld-row">
             {LEADERS.slice(a, b).map((l, k) => (
               <div className="ld-c" key={a + k}>
