@@ -2,14 +2,16 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Request, UploadFile
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, require_roles
+from ..core.auth import CurrentUser, client_ip, require_roles
 from ..db import get_db
 from ..schemas.committees import (CommitteeAdmin, CommitteeCreate, CommitteeFields, CommitteeOrderIn, DissolveIn,
-                                  EndIn, PersonAdmin, PersonCreate, PersonFields)
+                                  EndIn, PersonAdmin, PersonCreate, PersonFields, PlaceholderPositions)
 from ..services import committee_service as svc
+from ..services import settings_service
 
 router = APIRouter(prefix="/v1/admin", tags=["admin committees"])
 Staff = Depends(require_roles("admin", "content_editor"))
@@ -67,3 +69,20 @@ def photo(person_id: UUID, file: UploadFile = File(...), user: CurrentUser = Sta
 @router.post("/committee-members/{person_id}/end", response_model=PersonAdmin)
 def end(person_id: UUID, body: EndIn, user: CurrentUser = Staff, db: Session = Depends(get_db)):
     return svc.end_person(db, actor=user, person_id=person_id, ended_on=body.ended_on)
+
+
+# BE-13 (specs/backend/13_leadership_placeholders.md): positions whose empty card the Leadership page shows.
+PLACEHOLDER_KEY = "leadership.placeholder_positions"
+
+
+@router.get("/leadership/placeholder-positions", response_model=PlaceholderPositions, dependencies=[Staff])
+def placeholder_positions(db: Session = Depends(get_db)):
+    v = db.execute(text("SELECT value FROM dcab.site_settings WHERE key = :k"), {"k": PLACEHOLDER_KEY}).scalar_one_or_none()
+    return {"positions": v or []}
+
+
+@router.put("/leadership/placeholder-positions", response_model=PlaceholderPositions)
+def set_placeholder_positions(body: PlaceholderPositions, request: Request, user: CurrentUser = Staff,
+                              db: Session = Depends(get_db)):
+    saved = settings_service.put(db, actor=user, key=PLACEHOLDER_KEY, value=list(body.positions), ip=client_ip(request))
+    return {"positions": saved["value"]}

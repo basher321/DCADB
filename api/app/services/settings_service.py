@@ -119,6 +119,18 @@ def _str_list(limit: int, each: int):
     return check
 
 
+def _positions(v):
+    """BE-13: committee position codes whose empty card the Leadership page shows."""
+    from typing import get_args
+    from ..schemas.committees import Position
+    allowed = get_args(Position)
+    if not isinstance(v, list) or len(v) > len(allowed) or not all(isinstance(p, str) and p in allowed for p in v):
+        raise ValueError("choose committee positions")
+    if len(set(v)) != len(v):
+        raise ValueError("each position only once")
+    return v
+
+
 def _social(v):
     if not isinstance(v, dict) or len(v) > 12:
         raise ValueError("enter up to 12 links")
@@ -148,6 +160,8 @@ SHAPES = {
     "brand.share_image_url": _media_or_url,
     "brand.primary_color": _colour,
     "brand.accent_color": _colour,
+    # BE-13 leadership empty position cards (public)
+    "leadership.placeholder_positions": _positions,
 }
 SOCIAL_KEY = re.compile(r"^social\.[a-z][a-z0-9_]{1,30}_url$")
 

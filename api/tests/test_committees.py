@@ -86,3 +86,25 @@ def test_photo_end_and_dissolve(client, db, signed_in, _temporary_storage):
     r = client.post(f"/v1/admin/committees/{c['id']}/dissolve", json={"dissolved_on": "2026-11-26"}, headers=h)
     assert r.status_code == 200 and r.json()["is_active"] is False
     assert client.get("/v1/leadership").json() == []
+
+
+def test_leadership_placeholder_positions(client, db, signed_in):
+    """BE-13: content staff choose the positions whose empty card the Leadership page shows."""
+    _, _, h = signed_in("content_editor")
+    url = "/v1/admin/leadership/placeholder-positions"
+    r = client.put(url, json={"positions": ["vice_president", "general_secretary"]}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"positions": ["vice_president", "general_secretary"]}
+    assert client.get(url, headers=h).json() == {"positions": ["vice_president", "general_secretary"]}
+    assert client.get("/v1/settings/public").json()["leadership.placeholder_positions"] == \
+        ["vice_president", "general_secretary"]
+    assert db.execute(text("""SELECT count(*) FROM dcab.audit_logs WHERE action = 'settings.changed'
+                              AND details->>'key' = 'leadership.placeholder_positions'""")).scalar_one() >= 1
+    r = client.put(url, json={"positions": ["director", "director"]}, headers=h)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "validation_error"
+    assert client.put(url, json={"positions": ["king"]}, headers=h).status_code == 422
+    assert client.put(url, json={"positions": [], "extra": 1}, headers=h).status_code == 422
+    assert client.put(url, json={"positions": []}, headers=h).json() == {"positions": []}
+    _, _, mh = signed_in("member")
+    assert client.put(url, json={"positions": []}, headers=mh).status_code == 403
+    assert client.get(url).status_code == 401

@@ -129,3 +129,37 @@ export const toLeaders = (rows: Leader[]): LeaderCard[] =>
     email: l.public_email || undefined,
     phone: l.public_phone || undefined,
   }));
+
+/** Committee positions in website rank order, with the labels the API gives (dcab.committee_public_v). */
+const POSITION_ORDER: [string, string][] = [
+  ["founder_president", "Founder & President"],
+  ["sr_vice_president", "Sr. Vice President"],
+  ["vice_president", "Vice President"],
+  ["vice_president_general_secretary", "Vice President & General Secretary"],
+  ["director", "Director"],
+  ["adviser", "Advisor"],
+  ["general_secretary", "General Secretary"],
+  ["joint_secretary", "Joint Secretary"],
+  ["treasurer", "Treasurer"],
+  ["executive_member", "Executive Member"],
+  ["founding_member", "Founding Members"],
+  ["lifetime_general_member", "Lifetime General Member"],
+  ["convener", "Convener"],
+  ["member", "Member"],
+];
+
+/** BE-13: the leadership cards plus one empty card (placeholder image, position name) for each position the admin
+ *  selected (setting leadership.placeholder_positions) that nobody holds, in rank order. */
+export const toLeadersWithEmpty = (rows: Leader[], settings: Record<string, unknown>): LeaderCard[] => {
+  const v = settings["leadership.placeholder_positions"];
+  const picked = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  if (!picked.length) return toLeaders(rows);
+  const known = new Set(POSITION_ORDER.map(([k]) => k));
+  const out: LeaderCard[] = [];
+  for (const [code, label] of POSITION_ORDER) {
+    const held = rows.filter((r) => r.position === code);
+    if (held.length) out.push(...toLeaders(held));
+    else if (picked.includes(code)) out.push({ name: "", role: label, img: "/leader-placeholder.svg", empty: true });
+  }
+  return [...out, ...toLeaders(rows.filter((r) => !known.has(r.position)))];
+};

@@ -204,6 +204,56 @@ function NewCommittee({ hasCentral, onDone }: { hasCentral: boolean; onDone: (id
   );
 }
 
+/** BE-13: positions whose empty card (placeholder image, position name) the Leadership page shows when nobody
+ *  in the executive (central) committee holds them. */
+function EmptyCards() {
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<{ positions: string[] }>("/v1/admin/leadership/placeholder-positions")
+      .then((r) => setPicked(r.positions))
+      .catch((err) => toast(err instanceof Error ? err.message : "Could not load the empty position cards"));
+  }, []);
+  if (!picked) return null;
+  const toggle = (k: string) => setPicked((p) => (p || []).includes(k) ? (p || []).filter((x) => x !== k) : [...(p || []), k]);
+  return (
+    <form
+      className="card"
+      style={{ marginTop: 16 }}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          const order = POSITIONS.map(([k]) => k).filter((k) => picked.includes(k));
+          const r = await api<{ positions: string[] }>("/v1/admin/leadership/placeholder-positions", { method: "PUT", json: { positions: order } });
+          setPicked(r.positions);
+          toast("Empty position cards saved");
+        } catch (err) {
+          toast(err instanceof Error ? err.message : "Could not save");
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h3>Empty position cards on the Leadership page</h3>
+      <p className="mute" style={{ fontSize: 13 }}>
+        For each position ticked here, the Leadership page shows a card with a placeholder image and the position name while nobody in the executive committee holds it.
+      </p>
+      <div className="grid g3">
+        {POSITIONS.map(([k, label]) => (
+          <label key={k} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input type="checkbox" checked={picked.includes(k)} onChange={() => toggle(k)} />
+            {label}
+          </label>
+        ))}
+      </div>
+      <button className="btn" disabled={busy}>
+        {busy ? "Saving…" : "Save"}
+      </button>
+    </form>
+  );
+}
+
 export function CommitteesForm() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [list, setList] = useState<Committee[] | null>(null);
@@ -377,6 +427,8 @@ export function CommitteesForm() {
           </div>
         </>
       )}
+
+      <EmptyCards />
     </>
   );
 }

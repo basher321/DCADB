@@ -6,7 +6,7 @@ import { Lightbox } from "./lightbox";
 
 const Photo = ({ p }: { p: Leader }) => (
   <div className="ld-ph">
-    {p.img ? <img src={p.img} alt={p.name} /> : <span>{initials(p.name)}</span>}
+    {p.img ? <img src={p.img} alt={p.empty ? "" : p.name} /> : <span>{initials(p.name)}</span>}
   </div>
 );
 
@@ -43,16 +43,22 @@ export function LeadershipGrid({ leaders: LEADERS }: { leaders: Leader[] }) {
             {LEADERS.slice(a, b).map((l, k) => (
               <div className="ld-c" key={a + k}>
                 <Photo p={l} />
-                <div className="ld-n">{l.name}</div>
-                <div className="ld-r">{card(l.role)}</div>
-                <span className="ld-t">{l.tag || ""}</span>
-                <button
-                  type="button"
-                  className="ld-b"
-                  onClick={() => setOpen(a + k)}
-                >
-                  View Profile →
-                </button>
+                {l.empty ? (
+                  <div className="ld-n">{card(l.role)}</div>
+                ) : (
+                  <>
+                    <div className="ld-n">{l.name}</div>
+                    <div className="ld-r">{card(l.role)}</div>
+                    <span className="ld-t">{l.tag || ""}</span>
+                    <button
+                      type="button"
+                      className="ld-b"
+                      onClick={() => setOpen(a + k)}
+                    >
+                      View Profile →
+                    </button>
+                  </>
+                )}
               </div>
             ))}
           </div>

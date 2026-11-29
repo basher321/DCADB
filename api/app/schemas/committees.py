@@ -21,6 +21,11 @@ class _Out(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class PlaceholderPositions(_In):
+    """BE-13: positions whose empty card the Leadership page shows."""
+    positions: list[Position] = Field(max_length=14)
+
+
 class CommitteeFields(_In):
     slug: str | None = Field(None, pattern=r"^[a-z0-9-]{3,80}$")
     name: str | None = Field(None, min_length=3, max_length=160)
