@@ -2,11 +2,12 @@
 
 usage: python tools/setup_cron.py [--list]
 Jobs: send queued emails every 5 minutes (api/jobs/send_mail.py); keep the website and API apps
-awake every 2 minutes (the host stops an idle app, and the next visitor then waits for it to start).
+awake every 2 minutes (the host stops an idle app, and the next visitor then waits for it to start);
+BE-14 upload-folder guard every 5 minutes (puts ~/dcab_files back if it is moved, renamed or deleted).
 """
 import os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from cpanel import CPanel
+from cpanel import CPanel, ROOT
 
 JOBS = [
     # (minute, hour, day, month, weekday, script under ~/dcab_api)
@@ -39,6 +40,20 @@ def main(argv):
         r = c.api2("Cron", "add_line", command=cmd, minute=minute, hour=hour, day=day, month=month, weekday=weekday)
         ok = r.get("cpanelresult", {}).get("data", [{}])[0].get("status") if isinstance(r, dict) else None
         print(f"scheduled {script}: {'ok' if ok else r}")
+    # BE-14: the upload-folder guard (deploy/guard/dcab_files_guard.py), refreshed on every run.
+    guard = (ROOT / "deploy" / "guard" / "dcab_files_guard.py").read_text(encoding="utf-8")
+    c.mkdir(f"{c.home}/dcab_backup")
+    c.write(f"{c.home}/dcab_backup", "dcab_files_guard.py", guard)
+    print("uploaded ~/dcab_backup/dcab_files_guard.py")
+    guard_cmd = (f"{py} {c.home}/dcab_backup/dcab_files_guard.py >/dev/null 2>&1 "
+                 "|| echo 'dcab_files_guard repaired the upload folder, see ~/dcab_backup/guard.log' "
+                 "# dcab-files-guard")
+    if any("dcab-files-guard" in e for e in existing):
+        print("already scheduled: dcab-files-guard")
+    else:
+        r = c.api2("Cron", "add_line", command=guard_cmd, minute="*/5", hour="*", day="*", month="*", weekday="*")
+        ok = r.get("cpanelresult", {}).get("data", [{}])[0].get("status") if isinstance(r, dict) else None
+        print(f"scheduled dcab-files-guard: {'ok' if ok else r}")
     for minute, hour, day, month, weekday, marker, cmd in COMMANDS:
         if any(marker in e for e in existing):
             print(f"already scheduled: {marker}")
