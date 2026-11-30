@@ -119,6 +119,33 @@ def _unsupported_document():
     return AppError("unsupported_file", "Upload a PDF or a picture (JPG, PNG, WebP, GIF, BMP or TIFF).", 415)
 
 
+PDF_STREAM = re.compile(rb"(?<![A-Za-z])stream\r?\n.*?endstream", re.S)
+PDF_RAW_FORBIDDEN = re.compile(rb"/(JavaScript|JS|Launch|EmbeddedFile)(?![A-Za-z0-9#])")
+
+
+def _pdf_outside_streams(data: bytes) -> bytes:
+    """The PDF's object dictionaries without stream contents (compressed images, fonts, page text)."""
+    return PDF_STREAM.sub(b"stream endstream", data)
+
+
+def _pdf_defused(data: bytes) -> bytes | None:
+    """BE-15 application documents. Scanned PDFs often hold the bytes "/JS" by chance inside compressed
+    image streams, so only the object dictionaries are checked. A real script, launch action or embedded
+    file there is switched off by renaming its key in place (same length, so the file layout and offsets
+    stay valid: /JS -> /JX, /JavaScript -> /JavaScripX, /Launch -> /Launcx, /EmbeddedFile -> /EmbeddedFilx).
+    Returns the safe bytes, or None when a hidden (#-escaped) form is left that cannot be renamed."""
+    renamed = {b"JavaScript": b"JavaScripX", b"JS": b"JX", b"Launch": b"Launcx", b"EmbeddedFile": b"EmbeddedFilx"}
+    out, pos = [], 0
+    for m in PDF_STREAM.finditer(data):
+        out.append(PDF_RAW_FORBIDDEN.sub(lambda n: b"/" + renamed[n.group(1)], data[pos:m.start()]))
+        out.append(data[m.start():m.end()])
+        pos = m.end()
+    out.append(PDF_RAW_FORBIDDEN.sub(lambda n: b"/" + renamed[n.group(1)], data[pos:]))
+    safe = b"".join(out)
+    outside = PDF_NAME_ESCAPE.sub(lambda m: bytes([int(m.group(1), 16)]), _pdf_outside_streams(safe))
+    return None if PDF_FORBIDDEN.search(outside) else safe
+
+
 HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif"}
 
 
@@ -233,10 +260,15 @@ def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_o
             raise AppError("unsupported_file", "iPhone HEIC photos cannot be read. On the iPhone choose Settings > "
                            "Camera > Formats > Most Compatible, or upload a screenshot or a PDF instead.", 415)
         if head.startswith(b"%PDF-"):
-            if not _pdf_is_safe(tmp):
-                if any_image:
+            if any_image:
+                raw = tmp.read_bytes()
+                safe = _pdf_defused(raw)
+                if safe is None:
                     raise AppError("unsupported_file", "This PDF contains scripts or attached files. Save or print "
                                    "it as a new PDF, or upload a photo of the document.", 415)
+                if safe != raw:
+                    tmp.write_bytes(safe)
+            elif not _pdf_is_safe(tmp):
                 raise _unsupported()
             final_tmp, content_type, ext = tmp, "application/pdf", "pdf"
         elif limits is not None and "video" in limits and is_mp4(head):

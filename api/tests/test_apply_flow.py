@@ -89,7 +89,34 @@ def test_unreadable_files_get_a_clear_message(client, signed_in):
     heic = b"\x00\x00\x00\x18ftypheic" + b"\x00" * 200
     r = upload(client, h, a["id"], "national_id", heic, "IMG_1.HEIC", "image/heic")
     assert r.status_code == 415 and "HEIC" in r.json()["error"]["message"]
-    r = upload(client, h, a["id"], "national_id", make_pdf(b"<< /S /JavaScript >>"), "nid.pdf")
+    r = upload(client, h, a["id"], "national_id", make_pdf(b"<< /S /J#61vaScript >>"), "nid.pdf")
     assert r.status_code == 415 and "scripts" in r.json()["error"]["message"]
     r = upload(client, h, a["id"], "national_id", b"hello, I am text", "nid.txt", "text/plain")
     assert r.status_code == 415 and "PDF or a picture" in r.json()["error"]["message"]
+
+
+def test_scanned_pdf_with_js_bytes_in_image_data_is_accepted(client, db, signed_in, _temporary_storage):
+    """A scanned NID PDF often holds the bytes "/JS" by chance inside a compressed image stream."""
+    from conftest import make_pdf
+    _, _, h = signed_in("member")
+    a = create(client, h)
+    scan = make_pdf(b"3 0 obj << /Length 20 /Filter /FlateDecode >> stream\n\x01/JS \x02/Launch\x03\nendstream endobj\n")
+    r = upload(client, h, a["id"], "national_id", scan, "nid_card.pdf")
+    assert r.status_code == 201, r.text
+    key = db.execute(text("SELECT storage_key FROM dcab.application_documents WHERE id = :d"),
+                     {"d": r.json()["id"]}).scalar_one()
+    assert (_temporary_storage / key).read_bytes() == scan  # unchanged
+
+
+def test_pdf_script_is_switched_off_not_refused(client, db, signed_in, _temporary_storage):
+    from conftest import make_pdf
+    _, _, h = signed_in("member")
+    a = create(client, h)
+    pdf = make_pdf(b"4 0 obj << /S /JavaScript /JS (app.alert(1)) /Type /EmbeddedFile >> endobj\n")
+    r = upload(client, h, a["id"], "national_id", pdf, "nid_card.pdf")
+    assert r.status_code == 201, r.text
+    key = db.execute(text("SELECT storage_key FROM dcab.application_documents WHERE id = :d"),
+                     {"d": r.json()["id"]}).scalar_one()
+    stored = (_temporary_storage / key).read_bytes()
+    assert len(stored) == len(pdf) and b"/JavaScript" not in stored and b"/JS " not in stored
+    assert b"/EmbeddedFile " not in stored and b"/JavaScripX" in stored
