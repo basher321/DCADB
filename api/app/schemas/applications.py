@@ -40,6 +40,12 @@ class CategoryOut(_Out):
     fee_display: str
     benefits: list[Any]
     has_voting_rights: bool
+    required_document_kinds: list[str]
+
+
+class EligibilityOut(_Out):
+    missing: list[str]
+    required_documents: list[str]
 
 
 class _ApplicationFields(_In):

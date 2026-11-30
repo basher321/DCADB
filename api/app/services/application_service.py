@@ -25,7 +25,8 @@ FIELD_COLUMNS = {"full_name": "full_name", "profession": "profession", "organiza
                  "experience_years": "experience_years", "education": "education"}
 
 APP_SELECT = """SELECT a.*, c.code AS category_code, c.name AS category_name, u.email AS applicant_email,
-                       c.payment_required AS category_payment_required
+                       c.payment_required AS category_payment_required,
+                       c.required_document_kinds AS category_required_documents
                 FROM dcab.membership_applications a
                 JOIN dcab.membership_categories c ON c.id = a.category_id
                 JOIN dcab.users u ON u.id = a.applicant_user_id"""
@@ -199,12 +200,24 @@ def remove_document(db: Session, *, user, application_id, doc_id, ip):
 
 # --- submit / withdraw --------------------------------------------------------------------------------------------
 
+def missing_items(db: Session, row) -> list[str]:
+    """What the application still lacks for its membership type (the same check submit runs)."""
+    kinds = [d["kind"] for d in documents_of(db, row["id"]) if d["status"] in ("uploaded", "accepted")]
+    fields = {k: row[col] for k, col in FIELD_COLUMNS.items()}
+    return eligibility.check(row["category_code"], fields, kinds, list(row["category_required_documents"] or []))
+
+
+def eligibility_of(db: Session, *, user, application_id) -> dict:
+    """Read-only checklist for the apply form: nothing is changed."""
+    row = own_application(db, user.id, application_id)
+    return {"missing": missing_items(db, row),
+            "required_documents": list(row["category_required_documents"] or [])}
+
+
 def submit(db: Session, *, user, application_id, ip):
     row = own_application(db, user.id, application_id, lock=True)
     _editable(row)
-    kinds = [d["kind"] for d in documents_of(db, row["id"]) if d["status"] in ("uploaded", "accepted")]
-    fields = {k: row[col] for k, col in FIELD_COLUMNS.items()}
-    missing = eligibility.check(row["category_code"], fields, kinds)
+    missing = missing_items(db, row)
     if missing:
         db.execute(text("""UPDATE dcab.membership_applications
                            SET status = 'eligibility_failed', eligibility_result = 'not_eligible',

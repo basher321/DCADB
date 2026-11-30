@@ -19,26 +19,52 @@ const DOC_KINDS: [string, string][] = [
   ["recommendation_letter", "Recommendation letter"],
   ["other", "Other"],
 ];
+const docLabel = (k: string) => DOC_KINDS.find((d) => d[0] === k)?.[1] || k.replace(/_/g, " ");
+const FIELD_LABELS: Record<string, string> = {
+  category_code: "Membership category", full_name: "Full name", profession: "Profession", organization: "Organization",
+  designation: "Designation", city: "City", division: "Division", experience_years: "Years of experience", education: "Education",
+};
+/** Types whose profession and organization are checked on submit (api/app/services/eligibility.py). */
+const NEEDS_WORK = ["professional", "life"];
 
-type Category = { code: string; name: string; fee_display: string; eligibility_note: string | null };
+type Category = { code: string; name: string; fee_display: string; eligibility_note: string | null; required_document_kinds?: string[] };
 type Doc = { id: string; kind: string; original_filename: string; status: string; review_note: string | null };
 type App = {
   id: string; application_no: string; status: string; category_code: string; category_name: string; full_name: string;
   profession: string | null; organization: string | null; designation: string | null; city: string | null; division: string | null;
-  experience_years: number | null; education: string | null; fee_display: string; eligibility_result: string | null;
+  experience_years: number | null; education: string | null; fee_poisha: number; fee_display: string; eligibility_result: string | null;
   correction_note: string | null; decision_note: string | null; documents: Doc[];
   invoice: { invoice_no: string; total_poisha: number; status: string } | null;
 };
+type Check = { missing: string[]; required_documents: string[] };
 
-const EDITABLE = ["draft", "correction_requested"];
+const EDITABLE = ["draft", "correction_requested", "eligibility_failed"];
+const CLOSED = ["rejected", "withdrawn"];
 
 function stepFor(a: App | null): number {
-  if (!a) return 1;
+  if (!a || CLOSED.includes(a.status)) return a ? 5 : 1;
+  if (a.status === "eligibility_failed") return 3;
   if (EDITABLE.includes(a.status)) return 1;
-  if (a.status === "submitted" || a.status === "eligibility_failed") return 3;
+  if (a.status === "submitted") return 3;
   if (a.status === "payment_pending") return 4;
   return 5;
 }
+
+/** A plain sentence for an API error: validation errors name the form field, not-eligible lists what is missing. */
+function explain(e: unknown): string {
+  if (e instanceof ApiError) {
+    const d = e.details as { fields?: { field: string | null; message: string }[]; missing?: string[] } | null;
+    const f = d?.fields?.[0];
+    if (f?.field) return `${FIELD_LABELS[f.field] || f.field}: ${f.message}`;
+    if (d?.missing?.length) return `${e.message} ${d.missing.join(" ")}`;
+    return e.message;
+  }
+  return e instanceof Error ? e.message : "Something went wrong";
+}
+
+const EMPTY_FORM = {
+  category_code: "", full_name: "", profession: "", organization: "", designation: "", city: "", division: "", experience_years: "", education: "",
+};
 
 export function ApplyWizard() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -46,11 +72,15 @@ export function ApplyWizard() {
   const [app, setApp] = useState<App | null>(null);
   const [st, setSt] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({
-    category_code: "", full_name: "", profession: "", organization: "", designation: "", city: "", division: "", experience_years: "", education: "",
-  });
+  const [form, setForm] = useState(EMPTY_FORM);
   const [docKind, setDocKind] = useState("photo");
   const [invoiceId, setInvoiceId] = useState<string | null>(null);
+  const [check, setCheck] = useState<Check | null>(null);
+
+  const refreshCheck = useCallback(async (id: string | undefined) => {
+    if (!id) return setCheck(null);
+    setCheck(await api<Check>(`/v1/applications/${id}/eligibility`).catch(() => null));
+  }, []);
 
   const load = useCallback(async () => {
     const m = await getMe().catch(() => null);
@@ -62,11 +92,12 @@ export function ApplyWizard() {
     try {
       a = await api<App>("/v1/applications/mine");
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 404)) toast(e instanceof Error ? e.message : "Could not load");
+      if (!(e instanceof ApiError && e.status === 404)) toast(explain(e));
     }
     setApp(a);
+    const wanted = queryParam("category");
     setForm({
-      category_code: a?.category_code || queryParam("category") || c[0]?.code || "",
+      category_code: a?.category_code || (wanted && c.some((x) => x.code === wanted) ? wanted : "") || c[0]?.code || "",
       full_name: a?.full_name || m.full_name,
       profession: a?.profession || "",
       organization: a?.organization || "",
@@ -77,11 +108,12 @@ export function ApplyWizard() {
       education: a?.education || "",
     });
     setSt(stepFor(a));
+    if (a && !CLOSED.includes(a.status)) await refreshCheck(a.id);
     if (a?.invoice?.status === "open") {
       const inv = await api<{ id: string; invoice_no: string }[]>("/v1/me/invoices").catch(() => []);
       setInvoiceId(inv.find((i) => i.invoice_no === a!.invoice!.invoice_no)?.id || null);
     }
-  }, []);
+  }, [refreshCheck]);
   useEffect(() => {
     // load() awaits the API before it sets any state
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -93,24 +125,40 @@ export function ApplyWizard() {
     try {
       await fn();
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Something went wrong");
+      toast(explain(e));
     } finally {
       setBusy(false);
     }
   };
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
 
+  const cat = cats.find((c) => c.code === form.category_code);
+  const closed = !!app && CLOSED.includes(app.status);
+  const editable = !app || EDITABLE.includes(app.status);
+  const required = check?.required_documents || cat?.required_document_kinds || [];
+  const have = new Set((app?.documents || []).filter((d) => d.status === "uploaded" || d.status === "accepted").map((d) => d.kind));
+  const needsWork = NEEDS_WORK.includes(form.category_code);
+  const free = app ? app.fee_poisha === 0 : !!cat && /free|no payment/i.test(cat.fee_display);
+
   const saveForm = () =>
     run(async () => {
-      if (!form.full_name.trim()) throw new Error("Please enter your full name");
+      const problems: string[] = [];
+      if (form.full_name.trim().length < 2) problems.push("full name");
+      if (!form.city.trim()) problems.push("city");
+      if (!form.division) problems.push("division");
+      if (needsWork && !form.profession.trim()) problems.push("profession");
+      if (needsWork && form.organization.trim().length < 2) problems.push("organization");
+      if (form.organization.trim() && form.organization.trim().length < 2) problems.push("organization (at least 2 letters)");
+      if (problems.length) throw new Error(`Please fill in: ${[...new Set(problems)].join(", ")}`);
       const body = {
         ...Object.fromEntries(Object.entries(form).map(([k, v]) => [k, v.trim() || null])),
         experience_years: form.experience_years ? Number(form.experience_years) : null,
       };
-      const a = app
+      const a = app && !closed
         ? await api<App>(`/v1/applications/${app.id}`, { method: "PATCH", json: body })
         : await api<App>("/v1/applications", { method: "POST", json: body });
       setApp(a);
+      await refreshCheck(a.id);
       toast("Application saved");
       setSt(2);
     });
@@ -118,26 +166,64 @@ export function ApplyWizard() {
   const upload = (file: File) =>
     run(async () => {
       if (!app) throw new Error("Save the application form first");
+      if (file.size > 5 * 1024 * 1024) throw new Error("This file is larger than 5 MB. Please choose a smaller file.");
       const fd = new FormData();
       fd.append("doc_type", docKind);
       fd.append("file", file);
       const doc = await api<Doc>(`/v1/applications/${app.id}/documents`, { method: "POST", body: fd });
-      setApp({ ...app, documents: [...app.documents, doc] });
-      toast(`${file.name} uploaded`);
+      const docs = [...app.documents, doc];
+      setApp({ ...app, documents: docs });
+      await refreshCheck(app.id);
+      toast(`${docLabel(docKind)} uploaded`);
+      const nextNeeded = required.find((k) => k !== docKind && !docs.some((d) => d.kind === k && d.status !== "rejected"));
+      if (nextNeeded) setDocKind(nextNeeded);
+    });
+
+  const removeDoc = (d: Doc) =>
+    run(async () => {
+      if (!app) return;
+      await api(`/v1/applications/${app.id}/documents/${d.id}/remove`, { method: "POST" });
+      setApp({ ...app, documents: app.documents.filter((x) => x.id !== d.id) });
+      await refreshCheck(app.id);
+      toast(`${d.original_filename} removed`);
     });
 
   const submit = () =>
     run(async () => {
       if (!app) return;
-      const a = await api<App>(`/v1/applications/${app.id}/submit`, { method: "POST" });
-      setApp(a);
-      toast(a.status === "eligibility_failed" ? "Eligibility check did not pass" : "Application submitted");
-      await load();
+      try {
+        await api<App>(`/v1/applications/${app.id}/submit`, { method: "POST" });
+        toast("Application submitted");
+        await load();
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 422) {
+          const missing = (e.details as { missing?: string[] } | null)?.missing;
+          if (missing) {
+            setCheck({ missing, required_documents: required });
+            setApp({ ...app, status: "eligibility_failed" });
+            setSt(3);
+            return toast("A few items are still missing. See the list below.");
+          }
+        }
+        throw e;
+      }
     });
 
-  const cat = cats.find((c) => c.code === form.category_code);
-  const editable = !app || EDITABLE.includes(app.status);
+  const startAgain = () => {
+    setApp(null);
+    setCheck(null);
+    setInvoiceId(null);
+    setForm({ ...EMPTY_FORM, category_code: cats[0]?.code || "", full_name: me?.full_name || "" });
+    setSt(1);
+  };
 
+  const goTo = (n: number) => {
+    setSt(n);
+    if (n === 2 && required.length) setDocKind(required.find((k) => !have.has(k)) || docKind);
+    if (n === 3 && app) refreshCheck(app.id);
+  };
+
+  const req = (label: string) => `${label} (required)`;
   const body = [
     me ? (
       <p>
@@ -157,68 +243,94 @@ export function ApplyWizard() {
       </>
     ),
     <>
-      {app?.correction_note && <p className="tag w">Correction requested: {app.correction_note}</p>}
+      {app?.correction_note && app.status === "correction_requested" && <p className="tag w">Correction requested: {app.correction_note}</p>}
       <label className="mute" htmlFor="apc">
         Membership category
       </label>
-      <select className="field" id="apc" value={form.category_code} onChange={set("category_code")} disabled={!editable}>
+      <select className="field" id="apc" value={form.category_code} onChange={set("category_code")} disabled={!editable && !closed}>
         {cats.map((x) => (
           <option key={x.code} value={x.code}>
             {x.name} · {x.fee_display}
           </option>
         ))}
       </select>
-      <input className="field" placeholder="Full name" aria-label="Full name" value={form.full_name} onChange={set("full_name")} disabled={!editable} />
-      <input className="field" placeholder="Profession" aria-label="Profession" value={form.profession} onChange={set("profession")} disabled={!editable} />
-      <input className="field" placeholder="Organization or institution" aria-label="Organization" value={form.organization} onChange={set("organization")} disabled={!editable} />
-      <input className="field" placeholder="Designation" aria-label="Designation" value={form.designation} onChange={set("designation")} disabled={!editable} />
-      <input className="field" placeholder="City" aria-label="City" value={form.city} onChange={set("city")} disabled={!editable} />
-      <select className="field" aria-label="Division" value={form.division} onChange={set("division")} disabled={!editable}>
-        <option value="">Division</option>
+      {cat?.eligibility_note && <p className="mute" style={{ fontSize: 14 }}>Who can apply: {cat.eligibility_note}</p>}
+      <input className="field" placeholder={req("Full name")} aria-label="Full name" value={form.full_name} onChange={set("full_name")} disabled={!editable && !closed} />
+      <input className="field" placeholder={needsWork ? req("Profession") : "Profession"} aria-label="Profession" value={form.profession} onChange={set("profession")} disabled={!editable && !closed} />
+      <input className="field" placeholder={needsWork ? req("Organization or institution") : "Organization or institution"} aria-label="Organization" value={form.organization} onChange={set("organization")} disabled={!editable && !closed} />
+      <input className="field" placeholder="Designation" aria-label="Designation" value={form.designation} onChange={set("designation")} disabled={!editable && !closed} />
+      <input className="field" placeholder={req("City")} aria-label="City" value={form.city} onChange={set("city")} disabled={!editable && !closed} />
+      <select className="field" aria-label="Division" value={form.division} onChange={set("division")} disabled={!editable && !closed}>
+        <option value="">{req("Division")}</option>
         {DIVISIONS.map((x) => (
           <option key={x} value={x}>
             {x[0].toUpperCase() + x.slice(1)}
           </option>
         ))}
       </select>
-      <input className="field" type="number" min={0} max={60} placeholder="Years of experience" aria-label="Years of experience" value={form.experience_years} onChange={set("experience_years")} disabled={!editable} />
-      <input className="field" placeholder="Highest education" aria-label="Education" value={form.education} onChange={set("education")} disabled={!editable} />
-      {cat?.eligibility_note && <p className="mute">{cat.eligibility_note}</p>}
-      <p className="mute">Your profile is shown on the website only after admin approval.</p>
+      <input className="field" type="number" min={0} max={70} placeholder={form.category_code === "life" ? req("Years of experience (10 or more)") : "Years of experience"} aria-label="Years of experience" value={form.experience_years} onChange={set("experience_years")} disabled={!editable && !closed} />
+      <input className="field" placeholder="Highest education" aria-label="Education" value={form.education} onChange={set("education")} disabled={!editable && !closed} />
+      <p className="mute" style={{ fontSize: 14 }}>Your profile is shown on the website only after admin approval.</p>
     </>,
     <>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <select className="field" style={{ maxWidth: 260, margin: 0 }} value={docKind} onChange={(e) => setDocKind(e.target.value)} aria-label="Document type" disabled={!editable}>
-          {DOC_KINDS.map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
-            </option>
+      {required.length > 0 && (
+        <div className="card sm" style={{ marginBottom: 12 }}>
+          <b>Documents needed for {app?.category_name || cat?.name || "this membership"}</b>
+          {required.map((k) => (
+            <div key={k} className="row" style={{ padding: "4px 0" }}>
+              <span>{docLabel(k)}</span>
+              {have.has(k) ? <span className="tag">✓ Uploaded</span> : <span className="tag w">Needed</span>}
+            </div>
           ))}
-        </select>
-        <label className="btn ghost" style={{ margin: 0 }}>
-          Choose file
-          <input
-            type="file"
-            accept="application/pdf,image/jpeg,image/png"
-            hidden
-            disabled={!editable || busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) upload(f);
-              e.target.value = "";
-            }}
-          />
-        </label>
-      </div>
-      <p className="mute" style={{ fontSize: 13 }}>PDF, JPG or PNG · up to 5 MB each. Add the photo and ID your category asks for.</p>
+        </div>
+      )}
+      {editable ? (
+        <>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <select className="field" style={{ maxWidth: 260, margin: 0 }} value={docKind} onChange={(e) => setDocKind(e.target.value)} aria-label="Document type">
+              {DOC_KINDS.map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                  {required.includes(k) ? " (needed)" : ""}
+                </option>
+              ))}
+            </select>
+            <label className="btn ghost" style={{ margin: 0, opacity: busy ? 0.6 : 1 }}>
+              {busy ? "Uploading…" : `Choose ${docLabel(docKind).toLowerCase()} file`}
+              <input
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                hidden
+                disabled={busy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) upload(f);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+          <p className="mute" style={{ fontSize: 13 }}>First pick the document type, then choose the file. PDF, JPG or PNG, up to 5 MB each.</p>
+        </>
+      ) : (
+        <p className="mute" style={{ fontSize: 14 }}>Your documents were sent with the application.</p>
+      )}
       <div className="card sm" style={{ marginTop: 10 }}>
         {app?.documents.length ? (
           app.documents.map((x) => (
-            <div key={x.id} className="row" style={{ padding: "6px 0" }}>
+            <div key={x.id} className="row" style={{ padding: "6px 0", gap: 8 }}>
               <span>
-                {DOC_KINDS.find((k) => k[0] === x.kind)?.[1] || x.kind}: {x.original_filename}
+                {docLabel(x.kind)}: {x.original_filename}
+                {x.status === "rejected" && x.review_note ? <span className="err"> · Not accepted: {x.review_note}</span> : null}
               </span>
-              <span className="mute">{x.status}</span>
+              <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <span className={x.status === "rejected" ? "tag w" : "mute"}>{x.status === "rejected" ? "not accepted" : x.status}</span>
+                {editable && x.status !== "accepted" && (
+                  <button type="button" className="mini no" disabled={busy} onClick={() => removeDoc(x)}>
+                    Remove
+                  </button>
+                )}
+              </span>
             </div>
           ))
         ) : (
@@ -226,43 +338,84 @@ export function ApplyWizard() {
         )}
       </div>
     </>,
-    app && ["submitted", "eligibility_failed"].includes(app.status) ? (
-      <p>
-        {app.status === "eligibility_failed" ? (
+    editable ? (
+      <>
+        {app?.status === "eligibility_failed" && <p className="tag w">Your last submission was missing some items. Fix them and submit again.</p>}
+        {check === null ? (
+          <p className="mute">Checking your application…</p>
+        ) : check.missing.length ? (
           <>
-            <span className="tag w">Not eligible</span> {app.eligibility_result}
+            <p>Before you can submit, please complete:</p>
+            <ul style={{ margin: "8px 0 8px 20px" }}>
+              {check.missing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+            <p style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="btn ghost" onClick={() => goTo(1)}>
+                Edit application form
+              </button>
+              <button type="button" className="btn ghost" onClick={() => goTo(2)}>
+                Upload documents
+              </button>
+            </p>
           </>
         ) : (
-          <>
-            <span className="tag">Submitted</span> We are checking your application.
-          </>
+          <p>
+            <span className="tag">✓ Ready</span> Everything the {cat?.name || app?.category_name || "membership"} type asks for is here. Submit your application.
+          </p>
         )}
-      </p>
+      </>
     ) : (
-      <p>When you submit, we check your details and documents against the {cat?.name || "category"} criteria.</p>
+      <p>
+        <span className="tag">Submitted</span> We have your application and are checking it.
+      </p>
     ),
     <>
-      <p className="mute">Amount due</p>
-      <div className="num">{app?.fee_display || cat?.fee_display}</div>
-      {invoiceId ? (
-        <>
-          <p className="mute">Pay securely with bKash, Nagad, Rocket or card (SSLCommerz).</p>
-          <PayButton invoiceId={invoiceId} label="Pay now" className="btn g" />
-        </>
+      {free ? (
+        <p>
+          <span className="tag">No payment needed</span> This membership type is free to register. An admin reviews your application next.
+        </p>
       ) : (
-        <p className="mute">The invoice appears here after your application passes the eligibility check.</p>
+        <>
+          <p className="mute">Amount due</p>
+          <div className="num">{app?.fee_display || cat?.fee_display}</div>
+          {app?.invoice?.status === "paid" ? (
+            <p><span className="tag">✓ Paid</span> Thank you, your payment is received.</p>
+          ) : invoiceId ? (
+            <>
+              <p className="mute">Pay securely with bKash, Nagad, Rocket or card (SSLCommerz).</p>
+              <PayButton invoiceId={invoiceId} label="Pay now" className="btn g" />
+            </>
+          ) : (
+            <p className="mute">The invoice appears here after you submit your application.</p>
+          )}
+        </>
       )}
     </>,
     app ? (
-      <p>
-        Application <b>{app.application_no}</b>: <span className="tag w">{app.status.replace(/_/g, " ")}</span>
-        <br />
-        {app.status === "approved"
-          ? "Approved. Your member portal and QR digital ID are ready."
-          : app.status === "rejected"
-            ? app.decision_note || "Your application was not approved."
-            : "An admin reviews your application, usually within 2 working days. You will get an email."}
-      </p>
+      <>
+        <p>
+          Application <b>{app.application_no}</b>: <span className="tag w">{app.status.replace(/_/g, " ")}</span>
+          <br />
+          {app.status === "approved"
+            ? "Approved. Your member portal and QR digital ID are ready."
+            : app.status === "rejected"
+              ? app.decision_note || "Your application was not approved."
+              : app.status === "withdrawn"
+                ? "You withdrew this application."
+                : app.status === "payment_pending"
+                  ? "Please pay the membership fee (Payment step) so we can review your application."
+                  : "An admin reviews your application, usually within 2 working days. You will get an email."}
+        </p>
+        {closed && (
+          <p style={{ marginTop: 12 }}>
+            <button type="button" className="btn g" onClick={startAgain}>
+              Start a new application
+            </button>
+          </p>
+        )}
+      </>
     ) : (
       <p className="mute">Confirm your details. After admin approval we generate your member ID and QR digital ID.</p>
     ),
@@ -270,14 +423,23 @@ export function ApplyWizard() {
 
   const next = () => {
     if (st === 0) return me ? setSt(1) : undefined;
-    if (st === 1) return editable ? saveForm() : setSt(2);
-    if (st === 2) return setSt(3);
+    if (st === 1) return editable || closed ? saveForm() : goTo(2);
+    if (st === 2) return goTo(3);
     if (st === 3) return editable ? submit() : setSt(stepFor(app));
     if (st === 4) return setSt(5);
     if (st === 5 && app?.status === "approved") window.location.href = "/member";
   };
-  const label =
-    busy ? "Please wait…" : st === 0 ? (me ? "Continue" : "") : st === 1 ? (editable ? "Save and continue" : "Continue") : st === 3 ? (editable ? "Submit application" : "Continue") : st === 5 ? (app?.status === "approved" ? "Open member portal" : "") : "Continue";
+  const label = busy
+    ? "Please wait…"
+    : st === 0
+      ? me ? "Continue" : ""
+      : st === 1
+        ? editable || closed ? "Save and continue" : "Continue"
+        : st === 3
+          ? editable ? (check && check.missing.length ? "" : "Submit application") : "Continue"
+          : st === 5
+            ? app?.status === "approved" ? "Open member portal" : ""
+            : "Continue";
 
   if (me === undefined) return <div className="card">Loading…</div>;
   return (
@@ -292,7 +454,7 @@ export function ApplyWizard() {
       </div>
       <div style={{ minHeight: 140 }}>{body[st]}</div>
       <div style={{ marginTop: 18, display: "flex", gap: 8 }}>
-        <button type="button" className="btn ghost" style={{ visibility: st > (me ? 1 : 0) ? "visible" : "hidden" }} onClick={() => setSt(st - 1)}>
+        <button type="button" className="btn ghost" style={{ visibility: st > (me ? 1 : 0) ? "visible" : "hidden" }} onClick={() => goTo(st - 1)}>
           Back
         </button>
         {label && (

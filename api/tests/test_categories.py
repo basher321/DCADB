@@ -17,7 +17,7 @@ def test_categories_come_from_the_table(client, db):
     assert by_code["life"]["billing"] == "one_time" and by_code["student"]["billing"] == "yearly"
     assert isinstance(by_code["life"]["benefits"], list) and by_code["life"]["has_voting_rights"] is True
     assert set(data[0]) == {"code", "name", "description", "eligibility_note", "billing", "fee_poisha",
-                            "fee_display", "benefits", "has_voting_rights"}
+                            "fee_display", "benefits", "has_voting_rights", "required_document_kinds"}
 
 
 def test_fee_display_and_inactive_hidden(client, db):

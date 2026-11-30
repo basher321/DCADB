@@ -15,10 +15,11 @@ router = APIRouter(prefix="/v1/membership", tags=["membership"])
 def categories(db: Session = Depends(get_db)):
     rows = db.execute(text("""SELECT code, name, description, eligibility_note, billing_period,
                                      CASE WHEN payment_required THEN fee_poisha ELSE 0 END AS fee_poisha, benefits,
-                                     has_voting_rights
+                                     has_voting_rights, required_document_kinds
                               FROM dcab.membership_categories WHERE is_active ORDER BY sort_order, name""")).mappings()
     return [{"code": r["code"], "name": r["name"], "description": r["description"],
              "eligibility_note": r["eligibility_note"],
              "billing": "yearly" if r["billing_period"] == "annual" else "one_time",
              "fee_poisha": r["fee_poisha"], "fee_display": fee_display(r["fee_poisha"]) if r["fee_poisha"] else "Free registration",
-             "benefits": r["benefits"] or [], "has_voting_rights": r["has_voting_rights"]} for r in rows]
+             "benefits": r["benefits"] or [], "has_voting_rights": r["has_voting_rights"],
+             "required_document_kinds": list(r["required_document_kinds"] or [])} for r in rows]

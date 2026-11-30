@@ -90,7 +90,7 @@ def test_life_member_has_no_end(client, db, signed_in):
     aid, _, admin_h = signed_in("admin")
     _, _, h = signed_in("member")
     a = create(client, h, "life", profession="Engineer", organization="Example Ltd", experience_years=12)
-    complete(client, h, a["id"], "academic_certificate")
+    complete(client, h, a["id"], "employment_proof")  # BE-15: the type's own document list
     assert client.post(f"/v1/applications/{a['id']}/submit", headers=h).status_code == 200
     pay(db, a["id"], aid)
     r = client.post(f"/v1/admin/applications/{a['id']}/approve", json={}, headers=admin_h)

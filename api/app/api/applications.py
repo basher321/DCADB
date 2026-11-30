@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from ..core.auth import CurrentUser, client_ip, require_user
 from ..db import get_db
-from ..schemas.applications import ApplicationIn, ApplicationOut, ApplicationPatch, DocKind, DocumentOut
+from ..schemas.applications import (ApplicationIn, ApplicationOut, ApplicationPatch, DocKind, DocumentOut,
+                                    EligibilityOut)
 from ..services import application_service as svc
 
 router = APIRouter(prefix="/v1/applications", tags=["applications"])
@@ -48,6 +49,11 @@ def remove(application_id: UUID, doc_id: UUID, request: Request, user: CurrentUs
            db: Session = Depends(get_db)):
     svc.remove_document(db, user=user, application_id=application_id, doc_id=doc_id, ip=client_ip(request))
     return {"message": "The document was removed."}
+
+
+@router.get("/{application_id}/eligibility", response_model=EligibilityOut)
+def eligibility(application_id: UUID, user: CurrentUser = Depends(require_user), db: Session = Depends(get_db)):
+    return svc.eligibility_of(db, user=user, application_id=application_id)
 
 
 @router.post("/{application_id}/submit", response_model=ApplicationOut)

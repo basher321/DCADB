@@ -4,7 +4,7 @@
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "https://api.dcaban.org").replace(/\/$/, "");
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public details: unknown = null) {
     super(message);
   }
 }
@@ -25,7 +25,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   const body = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, messageOf(body, res.status));
+  if (!res.ok) throw new ApiError(res.status, messageOf(body, res.status), (body as { error?: { details?: unknown } })?.error?.details ?? null);
   return body as T;
 }
 
