@@ -76,6 +76,7 @@ export function ApplyWizard() {
   const [docKind, setDocKind] = useState("photo");
   const [invoiceId, setInvoiceId] = useState<string | null>(null);
   const [check, setCheck] = useState<Check | null>(null);
+  const [uploadError, setUploadError] = useState("");
 
   const refreshCheck = useCallback(async (id: string | undefined) => {
     if (!id) return setCheck(null);
@@ -165,12 +166,22 @@ export function ApplyWizard() {
 
   const upload = (file: File) =>
     run(async () => {
+      setUploadError("");
       if (!app) throw new Error("Save the application form first");
-      if (file.size > 5 * 1024 * 1024) throw new Error("This file is larger than 5 MB. Please choose a smaller file.");
+      const fail = (msg: string) => {
+        setUploadError(`${file.name} was not uploaded: ${msg}`);
+        return new Error(msg);
+      };
+      if (file.size > 5 * 1024 * 1024) throw fail("This file is larger than 5 MB. Please choose a smaller file.");
       const fd = new FormData();
       fd.append("doc_type", docKind);
       fd.append("file", file);
-      const doc = await api<Doc>(`/v1/applications/${app.id}/documents`, { method: "POST", body: fd });
+      let doc: Doc;
+      try {
+        doc = await api<Doc>(`/v1/applications/${app.id}/documents`, { method: "POST", body: fd });
+      } catch (e) {
+        throw fail(explain(e));
+      }
       const docs = [...app.documents, doc];
       setApp({ ...app, documents: docs });
       await refreshCheck(app.id);
@@ -299,7 +310,7 @@ export function ApplyWizard() {
               {busy ? "Uploading…" : `Choose ${docLabel(docKind).toLowerCase()} file`}
               <input
                 type="file"
-                accept="application/pdf,image/jpeg,image/png"
+                accept="application/pdf,image/*"
                 hidden
                 disabled={busy}
                 onChange={(e) => {
@@ -310,7 +321,8 @@ export function ApplyWizard() {
               />
             </label>
           </div>
-          <p className="mute" style={{ fontSize: 13 }}>First pick the document type, then choose the file. PDF, JPG or PNG, up to 5 MB each.</p>
+          <p className="mute" style={{ fontSize: 13 }}>First pick the document type, then choose the file. A PDF or a picture (JPG, PNG, WebP, GIF, BMP or TIFF), up to 5 MB each.</p>
+          {uploadError && <p className="err" style={{ fontSize: 14 }}>{uploadError}</p>}
         </>
       ) : (
         <p className="mute" style={{ fontSize: 14 }}>Your documents were sent with the application.</p>

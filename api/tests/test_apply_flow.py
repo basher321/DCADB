@@ -55,3 +55,41 @@ def test_public_categories_list_required_documents(client, db):
     rows = {c["code"]: c for c in client.get("/v1/membership/categories").json()}
     req = db.execute(text("SELECT required_document_kinds FROM dcab.membership_categories WHERE code = 'general'")).scalar_one()
     assert rows["general"]["required_document_kinds"] == list(req)
+
+
+def _picture(fmt):
+    import io
+
+    from PIL import Image
+    out = io.BytesIO()
+    img = Image.new("RGBA" if fmt == "GIF" else "RGB", (40, 30), (200, 40, 40))
+    if fmt == "MPO":  # how many Android phone cameras save photos
+        img.save(out, "MPO", save_all=True, append_images=[Image.new("RGB", (40, 30))])
+    else:
+        img.save(out, fmt)
+    return out.getvalue()
+
+
+def test_documents_accept_phone_and_other_pictures(client, db, signed_in, _temporary_storage):
+    _, _, h = signed_in("member")
+    a = create(client, h)
+    for fmt, kind in (("MPO", "national_id"), ("WEBP", "photo"), ("GIF", "other"), ("BMP", "passport"),
+                      ("TIFF", "student_id")):
+        r = upload(client, h, a["id"], kind, _picture(fmt), f"x.{fmt.lower()}", "image/" + fmt.lower())
+        assert r.status_code == 201, (fmt, r.text)
+        assert r.json()["content_type"] in ("image/jpeg", "image/png")
+    missing = client.get(f"/v1/applications/{a['id']}/eligibility", headers=h).json()["missing"]
+    assert "Upload a photo of your national ID card." not in missing
+
+
+def test_unreadable_files_get_a_clear_message(client, signed_in):
+    from conftest import make_pdf
+    _, _, h = signed_in("member")
+    a = create(client, h)
+    heic = b"\x00\x00\x00\x18ftypheic" + b"\x00" * 200
+    r = upload(client, h, a["id"], "national_id", heic, "IMG_1.HEIC", "image/heic")
+    assert r.status_code == 415 and "HEIC" in r.json()["error"]["message"]
+    r = upload(client, h, a["id"], "national_id", make_pdf(b"<< /S /JavaScript >>"), "nid.pdf")
+    assert r.status_code == 415 and "scripts" in r.json()["error"]["message"]
+    r = upload(client, h, a["id"], "national_id", b"hello, I am text", "nid.txt", "text/plain")
+    assert r.status_code == 415 and "PDF or a picture" in r.json()["error"]["message"]

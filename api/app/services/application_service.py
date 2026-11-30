@@ -169,7 +169,7 @@ def add_document(db: Session, *, user, application_id, kind: str, fileobj, filen
     if count >= MAX_DOCUMENTS:
         raise AppError("too_many_documents", f"An application can have at most {MAX_DOCUMENTS} documents. "
                                              "Remove one first.", 409)
-    stored = storage.save_upload(fileobj, f"private/applications/{row['id']}")
+    stored = storage.save_upload(fileobj, f"private/applications/{row['id']}", any_image=True)
     doc_id = db.execute(text("""INSERT INTO dcab.application_documents
                                 (application_id, kind, storage_key, original_filename, content_type, size_bytes,
                                  sha256, uploaded_by_user_id)

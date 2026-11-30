@@ -115,6 +115,13 @@ def _unsupported():
     return AppError("unsupported_file", "Upload a PDF, JPG or PNG file.", 415)
 
 
+def _unsupported_document():
+    return AppError("unsupported_file", "Upload a PDF or a picture (JPG, PNG, WebP, GIF, BMP or TIFF).", 415)
+
+
+HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1", b"avif"}
+
+
 def _unsupported_image():
     return AppError("unsupported_file", "Upload a JPG or PNG image.", 415)
 
@@ -129,9 +136,11 @@ IMAGE_TYPES = {"JPEG": ("image/jpeg", "jpg"), "PNG": ("image/png", "png"), "WEBP
 
 
 def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list, allow_webp: bool = False,
-                 square: int | None = None) -> tuple[pathlib.Path, str, int, int]:
+                 square: int | None = None, any_image: bool = False) -> tuple[pathlib.Path, str, int, int]:
     """Open with Pillow (JPEG or PNG; WebP when allowed) and re-save without metadata;
-    optionally centre-cropped to a square of `square` px. Returns (path, type, w, h)."""
+    optionally centre-cropped to a square of `square` px. Returns (path, type, w, h).
+    any_image (BE-15, application documents): phone MPO photos, WebP, GIF, BMP and TIFF are accepted too
+    and saved as JPEG (PNG when the picture has transparency)."""
     from PIL import Image, ImageOps
 
     with warnings.catch_warnings():
@@ -140,8 +149,10 @@ def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list, allow_web
             with Image.open(src) as probe:
                 fmt = probe.format
                 allowed = ("JPEG", "PNG", "WEBP") if allow_webp else ("JPEG", "PNG")
+                if any_image:
+                    allowed += ("MPO", "WEBP", "GIF", "BMP", "TIFF")
                 if fmt not in allowed or probe.width * probe.height > MAX_PIXELS:
-                    raise _unsupported()
+                    raise _unsupported_document() if any_image else _unsupported()
                 probe.verify()
             with Image.open(src) as img:
                 img.load()
@@ -151,6 +162,11 @@ def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list, allow_web
                     img = _ops.fit(img, (square, square), centering=(0.5, 0.5))
                 else:
                     img.thumbnail((MAX_SIDE, MAX_SIDE))
+                if fmt == "MPO" or (fmt not in ("JPEG", "PNG") and not (fmt == "WEBP" and allow_webp)):
+                    alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
+                    fmt = "PNG" if alpha else "JPEG"
+                    if fmt == "PNG" and img.mode not in ("RGBA", "LA", "RGB", "L"):
+                        img = img.convert("RGBA")
                 if fmt == "JPEG" and img.mode not in ("RGB", "L", "CMYK"):
                     img = img.convert("RGB")
                 fd, out_name = tempfile.mkstemp(dir=folder, prefix=".upload-")
@@ -167,7 +183,7 @@ def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list, allow_web
         except AppError:
             raise
         except Exception:
-            raise _unsupported() from None
+            raise (_unsupported_document() if any_image else _unsupported()) from None
     return out, IMAGE_TYPES[fmt][0], width, height
 
 
@@ -181,7 +197,8 @@ def is_mp4(head: bytes) -> bool:
 
 
 def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_only: bool = False,
-                limits: dict | None = None, allow_webp: bool = False, square: int | None = None) -> StoredFile:
+                limits: dict | None = None, allow_webp: bool = False, square: int | None = None,
+                any_image: bool = False) -> StoredFile:
     """Store an upload under root/folder_key/<uuid>.<ext>. Raises 413 file_too_large or
     415 unsupported_file. Only temporary files made by this call are ever removed."""
     if limits:  # BE-08 media library: per-kind limits {"image": n, "pdf": n, "video": n}
@@ -212,8 +229,14 @@ def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_o
         width = height = None
         if head.startswith(b"%PDF-") and (images_only or (limits is not None and "pdf" not in limits)):
             raise _unsupported_image()
+        if any_image and head[4:8] == b"ftyp" and head[8:12] in HEIF_BRANDS:
+            raise AppError("unsupported_file", "iPhone HEIC photos cannot be read. On the iPhone choose Settings > "
+                           "Camera > Formats > Most Compatible, or upload a screenshot or a PDF instead.", 415)
         if head.startswith(b"%PDF-"):
             if not _pdf_is_safe(tmp):
+                if any_image:
+                    raise AppError("unsupported_file", "This PDF contains scripts or attached files. Save or print "
+                                   "it as a new PDF, or upload a photo of the document.", 415)
                 raise _unsupported()
             final_tmp, content_type, ext = tmp, "application/pdf", "pdf"
         elif limits is not None and "video" in limits and is_mp4(head):
@@ -222,7 +245,7 @@ def save_upload(fileobj, folder_key: str, max_bytes: int | None = None, images_o
             if limits is not None and "image" not in limits:
                 raise _unsupported()
             final_tmp, content_type, width, height = _clean_image(tmp, folder, temps, allow_webp=allow_webp,
-                                                                  square=square)
+                                                                  square=square, any_image=any_image)
             ext = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[content_type]
         if limits is not None:
             kind = {"application/pdf": "pdf", "video/mp4": "video"}.get(content_type, "image")
