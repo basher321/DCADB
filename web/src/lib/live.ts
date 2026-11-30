@@ -1,4 +1,4 @@
-// Public data from the DCAB API, fetched on the server and cached for about a minute ("use cache" +
+// Public data from the DCAB API, fetched on the server and cached for about a minute (news and notices: seconds) ("use cache" +
 // cacheLife("minutes")). A failed request gives an empty result, so a page still renders.
 import { cacheLife } from "next/cache";
 import { API_URL } from "./api";
@@ -8,9 +8,13 @@ import type { Leader as LeaderCard, Slide as SlideCard, Update } from "./data";
 export const abs = (u: string | null | undefined): string | null =>
   !u ? null : u.startsWith("/") ? `${API_URL}${u}` : u;
 
-async function get<T>(path: string, fallback: T): Promise<T> {
+/** News and notices refresh within seconds of Publish; still prerendered (expire >= 5 min, stale >= 30 s). */
+export const POSTS_LIFE = { stale: 30, revalidate: 5, expire: 3600 };
+
+async function get<T>(path: string, fallback: T, fresh = false): Promise<T> {
   "use cache";
-  cacheLife("minutes");
+  if (fresh) cacheLife(POSTS_LIFE);
+  else cacheLife("minutes");
   try {
     const res = await fetch(`${API_URL}${path}`, { headers: { Accept: "application/json" } });
     if (!res.ok) return fallback;
@@ -62,9 +66,9 @@ type Paged<T> = { items: T[]; total: number };
 
 export const getSettings = () => get<Record<string, unknown>>("/v1/settings/public", {});
 export const getSlides = () => get<Slide[]>("/v1/hero-slides", []);
-export const getLatestUpdates = () => get<Post[]>("/v1/latest-updates", []);
-export const getAnnouncements = () => get<Post[]>("/v1/announcements", []);
-export const getPosts = () => get<Paged<Post>>("/v1/posts?limit=50", { items: [], total: 0 });
+export const getLatestUpdates = () => get<Post[]>("/v1/latest-updates", [], true);
+export const getAnnouncements = () => get<Post[]>("/v1/announcements", [], true);
+export const getPosts = () => get<Paged<Post>>("/v1/posts?limit=50", { items: [], total: 0 }, true);
 export const getStats = () => get<Stats>("/v1/membership/stats", { total: 0, by_category: [] });
 export const getCategories = () => get<Category[]>("/v1/membership/categories", []);
 export const getLeaders = () => get<Leader[]>("/v1/leadership", []);

@@ -3,14 +3,14 @@ import { notFound } from "next/navigation";
 import { cacheLife } from "next/cache";
 import { PageHead } from "@/components/sections";
 import { API_URL } from "@/lib/api";
-import { abs, fmtDate, type Post } from "@/lib/live";
+import { POSTS_LIFE, abs, fmtDate, type Post } from "@/lib/live";
 
 // Each post page is rendered on request (its slug is only known at runtime).
 export const instant = false;
 
 async function getPost(slug: string): Promise<Post | null> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife(POSTS_LIFE);
   try {
     const r = await fetch(`${API_URL}/v1/posts/${encodeURIComponent(slug)}`);
     return r.ok ? ((await r.json()) as Post) : null;
