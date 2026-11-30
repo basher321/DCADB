@@ -211,7 +211,11 @@ body{overflow-x:hidden}
 
 .ld-b:hover{background:#2d5fa8;color:#fff}
 
-.ld-pop{background:var(--s);border-radius:24px;padding:30px 24px;text-align:center;max-height:calc(100vh - 80px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.ld-pop{background:var(--s);border-radius:24px;padding:30px 28px;text-align:center;max-height:calc(100vh - 80px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+/* a scroll bar that is always visible (Windows 11 hides overlay scroll bars until hover) */
+.ld-pop::-webkit-scrollbar{width:8px;height:8px}
+.ld-pop::-webkit-scrollbar-thumb{background:#9fb3d1;border-radius:8px}
+.ld-pop::-webkit-scrollbar-track{background:transparent;margin:18px 0}
 /* long names, positions and designations wrap onto more lines instead of overflowing */
 .ld-c .ld-n,.ld-c .ld-r,.ld-pop .ld-n,.ld-pop .ld-r{max-width:100%;overflow-wrap:anywhere}
 .ld-c .ld-t,.ld-pop .ld-t{max-width:100%;white-space:pre-line;overflow-wrap:anywhere;border-radius:14px;line-height:1.4}

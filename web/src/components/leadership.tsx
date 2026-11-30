@@ -66,7 +66,7 @@ export function LeadershipGrid({ leaders: LEADERS }: { leaders: Leader[] }) {
         </section>
       ))}
       {p && (
-        <Lightbox onClose={() => setOpen(null)} width="min(400px,100%)">
+        <Lightbox onClose={() => setOpen(null)} width="min(640px,100%)">
           <div className="ld-pop">
             <Photo p={p} />
             <div className="ld-n">{p.name}</div>
