@@ -24,7 +24,8 @@ FIELD_COLUMNS = {"full_name": "full_name", "profession": "profession", "organiza
                  "designation": "designation", "city": "city", "division": "division",
                  "experience_years": "experience_years", "education": "education"}
 
-APP_SELECT = """SELECT a.*, c.code AS category_code, c.name AS category_name, u.email AS applicant_email
+APP_SELECT = """SELECT a.*, c.code AS category_code, c.name AS category_name, u.email AS applicant_email,
+                       c.payment_required AS category_payment_required
                 FROM dcab.membership_applications a
                 JOIN dcab.membership_categories c ON c.id = a.category_id
                 JOIN dcab.users u ON u.id = a.applicant_user_id"""
@@ -54,7 +55,7 @@ def application_out(db: Session, row, admin: bool = False) -> dict:
            "full_name": row["full_name"], "profession": row["profession"], "organization": row["organization_name"],
            "designation": row["designation"], "city": row["city"], "division": row["division"],
            "experience_years": row["experience_years"], "education": row["education"],
-           "fee_poisha": row["fee_poisha"], "fee_display": fee_display(row["fee_poisha"]),
+           "fee_poisha": row["fee_poisha"], "fee_display": fee_display(row["fee_poisha"]) if row["fee_poisha"] else "No payment needed",
            "submitted_at": row["submitted_at"], "eligibility_result": row["eligibility_result"],
            "correction_note": row["correction_note"], "decision_note": row["decision_note"],
            "documents": [{k: d[k] for k in ("id", "kind", "original_filename", "content_type", "size_bytes",
@@ -89,7 +90,9 @@ def get_mine(db: Session, user_id):
 # --- create / edit ------------------------------------------------------------------------------------------------
 
 def _active_category(db: Session, code: str):
-    cat = db.execute(text("SELECT id, code, fee_poisha FROM dcab.membership_categories WHERE code = :c AND is_active"),
+    # DB-20: a type that does not ask for payment gives its applications fee 0
+    cat = db.execute(text("""SELECT id, code, CASE WHEN payment_required THEN fee_poisha ELSE 0 END AS fee_poisha
+                             FROM dcab.membership_categories WHERE code = :c AND is_active"""),
                      {"c": code}).mappings().first()
     if cat is None:
         raise AppError("invalid_category", "Choose one of the membership categories on offer.", 422)
@@ -217,6 +220,15 @@ def submit(db: Session, *, user, application_id, ip):
         raise AppError("not_eligible", "Your application is missing some items.", 422, {"missing": missing})
 
     status = "under_review"
+    if row["fee_poisha"] > 0 and not row["category_payment_required"]:
+        # DB-20: the admin switched payment off for this type after the draft was started
+        inv = live_invoice(db, row["id"])
+        if inv is None or inv["status"] == "open":
+            db.execute(text("""UPDATE dcab.invoices SET status = 'cancelled', cancelled_at = now(),
+                               cancel_reason = 'payment not required' WHERE application_id = :a AND status = 'open'"""),
+                       {"a": row["id"]})
+            db.execute(text("UPDATE dcab.membership_applications SET fee_poisha = 0 WHERE id = :id"), {"id": row["id"]})
+            row = {**row, "fee_poisha": 0}
     if row["fee_poisha"] > 0:
         inv = live_invoice(db, row["id"])
         if inv is None:

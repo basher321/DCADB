@@ -9,7 +9,7 @@ type Cat = {
   id: string; code: string; name: string; description: string | null; eligibility_note: string | null;
   applicant_type: "individual" | "organization"; fee_poisha: number; fee_display: string; billing_period: "annual" | "one_time";
   validity_months: number | null; required_document_kinds: string[]; benefits: string[]; has_voting_rights: boolean;
-  committee_eligible: boolean; is_active: boolean; sort_order: number;
+  committee_eligible: boolean; is_active: boolean; payment_required: boolean; sort_order: number;
 };
 const DOCS: [string, string][] = [
   ["photo", "Photo"], ["national_id", "National ID"], ["passport", "Passport"], ["student_id", "Student ID"],
@@ -27,7 +27,7 @@ function CatForm({ c, onDone, onCancel }: { c: Cat | null; onDone: () => void; o
     validity: String(c?.validity_months ?? 12), description: c?.description || "", eligibility: c?.eligibility_note || "",
     benefits: (c?.benefits || []).join("\n"), docs: c?.required_document_kinds || ["photo", "national_id"],
     applicant: c?.applicant_type || "individual", voting: c?.has_voting_rights || false, committee: c?.committee_eligible || false,
-    order: String(c?.sort_order ?? 10),
+    order: String(c?.sort_order ?? 10), payment: c?.payment_required ?? true,
   });
   const [busy, setBusy] = useState(false);
   const s = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
@@ -41,6 +41,7 @@ function CatForm({ c, onDone, onCancel }: { c: Cat | null; onDone: () => void; o
       description: v.description.trim() || null, eligibility_note: v.eligibility.trim() || null,
       benefits: v.benefits.split("\n").map((b) => b.trim()).filter(Boolean), required_document_kinds: v.docs,
       applicant_type: v.applicant, has_voting_rights: v.voting, committee_eligible: v.committee, sort_order: Number(v.order) || 0,
+      payment_required: v.payment,
     };
     setBusy(true);
     try {
@@ -86,7 +87,8 @@ function CatForm({ c, onDone, onCancel }: { c: Cat | null; onDone: () => void; o
         ))}
       </div>
       <label style={{ marginRight: 16 }}><input type="checkbox" checked={v.voting} onChange={(e) => setV({ ...v, voting: e.target.checked })} /> Voting rights</label>
-      <label><input type="checkbox" checked={v.committee} onChange={(e) => setV({ ...v, committee: e.target.checked })} /> Can join committees</label>
+      <label style={{ marginRight: 16 }}><input type="checkbox" checked={v.committee} onChange={(e) => setV({ ...v, committee: e.target.checked })} /> Can join committees</label>
+      <label><input type="checkbox" checked={v.payment} onChange={(e) => setV({ ...v, payment: e.target.checked })} /> Payment needed to register (untick for free registration; the fee is kept)</label>
       <p style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button className="btn" disabled={busy}>{busy ? "Saving…" : c ? "Save changes" : "Add membership type"}</button>
         {onCancel && <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>}
@@ -105,11 +107,18 @@ export function TypesTab() {
         reload();
       })
       .catch((e) => fail(e, "Could not change"));
+  const togglePayment = (c: Cat) =>
+    api(`/v1/admin/membership-categories/${c.id}`, { method: "PATCH", json: { payment_required: !c.payment_required } })
+      .then(() => {
+        toast(c.payment_required ? `${c.name}: registration is now free` : `${c.name}: registration now needs payment`);
+        reload();
+      })
+      .catch((e) => fail(e, "Could not change"));
   return (
     <>
       <div className="card" style={{ marginBottom: 16 }}>
         <h3>Add a membership type</h3>
-        <p className="mute" style={{ fontSize: 14 }}>Shown on Membership → Types and fees and offered in Apply online. A changed fee applies to new applications and renewals.</p>
+        <p className="mute" style={{ fontSize: 14 }}>Shown on Membership → Types and fees and offered in Apply online. A changed fee applies to new applications and renewals. Each type can ask for payment or be free to register.</p>
         <CatForm key={rows?.length ?? 0} c={null} onDone={reload} />
       </div>
       <div className="card">
@@ -123,6 +132,7 @@ export function TypesTab() {
             <Row key={c.id} title={`${c.name} · ${c.fee_display}`} tag={<StatusTag s={c.is_active ? "active" : "hidden"} />}
               sub={`${c.billing_period === "annual" ? `Yearly, ${c.validity_months} months` : "One time"} · ${c.benefits.length} benefits`}>
               <Mini onClick={() => setEdit(c.id)}>Edit</Mini>
+              <Mini onClick={() => togglePayment(c)}>{c.payment_required ? "Make registration free" : "Ask for payment"}</Mini>
               <Mini kind={c.is_active ? "no" : "ok"} onClick={() => toggle(c)}>{c.is_active ? "Hide from website" : "Show on website"}</Mini>
             </Row>
           ),

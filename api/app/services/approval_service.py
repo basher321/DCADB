@@ -132,8 +132,28 @@ def _not_ready(reason: str):
     return AppError("not_ready", f"This application cannot be approved yet: {reason}", 409, {"reason": reason})
 
 
-def approve(db: Session, *, actor, application_id, note: str | None, ip, today: date | None = None):
+def _waive_fee(db: Session, row, actor, ip):
+    """DB-20: approve without payment. The unpaid fee is set to 0 and its open invoice cancelled, in the
+    approval's transaction. A paid fee is never waived."""
+    inv = live_invoice(db, row["id"])
+    if inv is not None and inv["status"] == "paid":
+        raise _not_ready("the fee is already paid; approve it normally")
+    db.execute(text("""UPDATE dcab.invoices SET status = 'cancelled', cancelled_at = now(),
+                       cancel_reason = 'fee waived by admin' WHERE application_id = :a AND status = 'open'"""),
+               {"a": row["id"]})
+    db.execute(text("UPDATE dcab.membership_applications SET fee_poisha = 0, status = 'under_review' WHERE id = :id"),
+               {"id": row["id"]})
+    _audit(db, "application.fee_waived", row, actor, ip, f"Fee waived for {row['application_no']}",
+           {"fee_poisha": row["fee_poisha"], "invoice_no": inv["invoice_no"] if inv else None,
+            "from_status": row["status"]})
+    return {**row, "fee_poisha": 0, "status": "under_review"}
+
+
+def approve(db: Session, *, actor, application_id, note: str | None, ip, today: date | None = None,
+            waive_fee: bool = False):
     row = get_application(db, application_id, lock=True)  # a second admin waits here, then sees approved
+    if waive_fee and row["fee_poisha"] > 0 and row["status"] in ("payment_pending", "under_review"):
+        row = _waive_fee(db, row, actor, ip)
     if row["status"] != "under_review":
         raise _not_ready(f"its status is {row['status'].replace('_', ' ')}")
     if row["fee_poisha"] > 0:

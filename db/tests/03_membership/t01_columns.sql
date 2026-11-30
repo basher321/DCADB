@@ -16,6 +16,7 @@ BEGIN
     ('membership_categories','sort_order','integer'),
     ('membership_categories','eligibility_note','text'), ('membership_categories','benefits','jsonb'),
     ('membership_categories','has_voting_rights','boolean'), ('membership_categories','committee_eligible','boolean'),
+    ('membership_categories','payment_required','boolean'),
     ('membership_categories','created_at','timestamp with time zone'),
     ('membership_categories','updated_at','timestamp with time zone'),
     ('membership_applications','id','uuid'), ('membership_applications','applicant_user_id','uuid'),

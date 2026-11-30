@@ -88,7 +88,7 @@ export function AdminDashboard() {
       setError(e instanceof Error ? e.message : "Could not load the dashboard");
     }
     if (m.role === "admin" || m.role === "super_admin") {
-      const r = await api<{ items: Row[] }>("/v1/admin/applications?status=under_review&limit=20").catch(() => ({ items: [] }));
+      const r = await api<{ items: Row[] }>("/v1/admin/applications?status=under_review&status=payment_pending&limit=20").catch(() => ({ items: [] }));
       setApps(r.items);
     }
   }, []);
@@ -98,11 +98,12 @@ export function AdminDashboard() {
     load();
   }, [load]);
 
-  const decide = async (a: Row, ok: boolean) => {
+  const decide = async (a: Row, ok: boolean, waive = false) => {
     try {
+      if (waive && !window.confirm(`Approve ${a.full_name} without payment? The unpaid fee is cancelled.`)) return;
       if (ok) {
-        await api(`/v1/admin/applications/${a.id}/approve`, { method: "POST", json: { note: null } });
-        toast(`${a.full_name} approved. Now visible in the member directory`);
+        await api(`/v1/admin/applications/${a.id}/approve`, { method: "POST", json: { note: null, waive_fee: waive } });
+        toast(`${a.full_name} approved${waive ? " without payment" : ""}. Now visible in the member directory`);
       } else {
         const note = window.prompt(`Reason for rejecting ${a.full_name} (sent to the applicant):`);
         if (!note || note.trim().length < 5) return toast("Rejection needs a reason of at least 5 characters");
@@ -179,9 +180,15 @@ export function AdminDashboard() {
                       </div>
                     </td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      <button type="button" className="mini ok" onClick={() => decide(a, true)}>
-                        Approve
-                      </button>{" "}
+                      {a.status === "payment_pending" ? (
+                        <button type="button" className="mini ok" onClick={() => decide(a, true, true)}>
+                          Approve without payment
+                        </button>
+                      ) : (
+                        <button type="button" className="mini ok" onClick={() => decide(a, true)}>
+                          Approve
+                        </button>
+                      )}{" "}
                       <button type="button" className="mini no" onClick={() => decide(a, false)}>
                         Reject
                       </button>

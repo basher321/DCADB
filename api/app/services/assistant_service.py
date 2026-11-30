@@ -55,13 +55,17 @@ def _join(parts: list[str]) -> str:
 
 
 def fees_text(db: Session) -> str:
-    cats = db.execute(text("""SELECT name, fee_poisha, billing_period FROM dcab.membership_categories
-                              WHERE is_active ORDER BY fee_poisha, sort_order, code""")).mappings().all()
+    cats = db.execute(text("""SELECT name, CASE WHEN payment_required THEN fee_poisha ELSE 0 END AS fee_poisha,
+                                     billing_period FROM dcab.membership_categories
+                              WHERE is_active ORDER BY 2, sort_order, code""")).mappings().all()
     if not cats:
         return "Membership fees are not published right now."
     parts = []
     for i, c in enumerate(cats):
         when = "(one time)" if c["billing_period"] == "one_time" else "per year"
+        if not c["fee_poisha"]:
+            parts.append(f"{c['name']}{' is' if i == 0 else ''} free to register")
+            continue
         parts.append(f"{c['name']}{' is' if i == 0 else ''} {format_taka(int(c['fee_poisha']))} {when}")
     return _join(parts) + "."
 

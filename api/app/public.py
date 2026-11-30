@@ -87,7 +87,8 @@ def home(db: Session = Depends(get_db)):
 @router.get("/categories")
 def categories(db: Session = Depends(get_db)):
     return rows(db, """
-        SELECT code, name, description, eligibility_note, applicant_type, fee_poisha, billing_period,
+        SELECT code, name, description, eligibility_note, applicant_type,
+               CASE WHEN payment_required THEN fee_poisha ELSE 0 END AS fee_poisha, billing_period,
                validity_months, required_document_kinds, benefits, has_voting_rights, committee_eligible, sort_order
         FROM dcab.membership_categories WHERE is_active ORDER BY sort_order, name""")
 

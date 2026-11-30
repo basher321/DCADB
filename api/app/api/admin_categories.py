@@ -2,7 +2,8 @@
 
 Admins list, add and edit the membership categories shown on Types and fees and offered in Apply
 online. Categories are never deleted (applications and members point at them); is_active hides one.
-A new fee applies to applications and renewals from then on. Every change writes an audit row.
+A new fee applies to applications and renewals from then on. payment_required = false (DB-20) makes
+registering in the type free while keeping its fee amount. Every change writes an audit row.
 """
 import json
 from datetime import datetime
@@ -27,10 +28,10 @@ DocKind = Literal["photo", "national_id", "passport", "student_id", "employment_
                   "trade_license", "recommendation_letter", "other"]
 COLUMNS = """id, code, name, description, eligibility_note, applicant_type, fee_poisha, billing_period,
              validity_months, required_document_kinds, benefits, has_voting_rights, committee_eligible, is_active,
-             sort_order, updated_at"""
+             payment_required, sort_order, updated_at"""
 EDITABLE = ("name", "description", "eligibility_note", "applicant_type", "fee_poisha", "billing_period",
             "validity_months", "required_document_kinds", "benefits", "has_voting_rights", "committee_eligible",
-            "is_active", "sort_order")
+            "is_active", "payment_required", "sort_order")
 
 
 class _In(BaseModel):
@@ -50,6 +51,7 @@ class CategoryFields(_In):
     has_voting_rights: bool | None = None
     committee_eligible: bool | None = None
     is_active: bool | None = None
+    payment_required: bool | None = None
     sort_order: int | None = Field(None, ge=0, le=10000)
 
 
@@ -78,13 +80,14 @@ class CategoryAdmin(BaseModel):
     has_voting_rights: bool
     committee_eligible: bool
     is_active: bool
+    payment_required: bool
     sort_order: int
     updated_at: datetime
 
 
 def _out(r) -> dict:
     d = dict(r)
-    d["fee_display"] = fee_display(d["fee_poisha"])
+    d["fee_display"] = fee_display(d["fee_poisha"]) if d["payment_required"] else "Free registration"
     d["required_document_kinds"] = list(d["required_document_kinds"] or [])
     d["benefits"] = [str(b) for b in (d["benefits"] or [])]
     return d
@@ -148,7 +151,7 @@ def update_category(category_id: UUID, body: CategoryFields, user: CurrentUser =
     if "billing_period" not in data and "validity_months" not in data:
         f.pop("validity_months", None)
     for k in ("name", "fee_poisha", "billing_period", "applicant_type", "has_voting_rights", "committee_eligible",
-              "is_active", "sort_order", "required_document_kinds", "benefits"):
+              "is_active", "payment_required", "sort_order", "required_document_kinds", "benefits"):
         if k in f and f[k] is None:
             f.pop(k)  # these cannot be empty; leaving them out keeps the current value
     compare = {**cur, "benefits": json.dumps(cur["benefits"])}
@@ -157,6 +160,8 @@ def update_category(category_id: UUID, body: CategoryFields, user: CurrentUser =
         write(db, f"""UPDATE dcab.membership_categories SET {', '.join(f'{k} = {_sql_value(k)}' for k in changed)}
                       WHERE id = :id""", {**changed, "id": str(category_id)})
         details = {"fields": sorted(changed)}
+        if "payment_required" in changed:
+            details["payment_required"] = changed["payment_required"]
         if "fee_poisha" in changed:
             details.update(fee_from=cur["fee_poisha"], fee_to=changed["fee_poisha"])
         audit(db, user, "membership.category_updated", f"Membership type {cur['name']} changed", "membership_category",

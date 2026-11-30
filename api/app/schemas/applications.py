@@ -159,6 +159,7 @@ class NoteIn(_In):
 
 class ApproveIn(_In):
     note: str | None = Field(None, max_length=1000)
+    waive_fee: bool = False  # DB-20: approve without payment
 
 
 class MemberRef(_Out):

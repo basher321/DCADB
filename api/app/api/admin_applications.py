@@ -57,5 +57,5 @@ def reject(application_id: UUID, body: NoteIn, request: Request, user: CurrentUs
 def approve(application_id: UUID, body: ApproveIn, request: Request, user: CurrentUser = Depends(admin),
             db: Session = Depends(get_db)):
     member_id, member_no = svc.approve(db, actor=user, application_id=application_id, note=body.note,
-                                       ip=client_ip(request))
+                                       ip=client_ip(request), waive_fee=body.waive_fee)
     return {"application": _detail(db, application_id), "member": {"id": member_id, "member_no": member_no}}
