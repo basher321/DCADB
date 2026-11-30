@@ -183,7 +183,7 @@ body{overflow-x:hidden}
 
 .up-t{font-weight:700;line-height:1.35;margin-top:2px;font-size:15px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 
-.lb{position:fixed;inset:0;z-index:100;background:#050c1ccc;display:grid;place-items:center;padding:20px}
+.lb{position:fixed;inset:0;z-index:100;background:#050c1ccc;display:grid;place-items:center;padding:20px;overflow:auto}
 
 .lb-box{position:relative;width:min(960px,100%)}
 
@@ -211,10 +211,10 @@ body{overflow-x:hidden}
 
 .ld-b:hover{background:#2d5fa8;color:#fff}
 
-.ld-pop{background:var(--s);border-radius:24px;padding:30px 24px;text-align:center;max-height:calc(100vh - 60px);max-height:calc(100dvh - 60px);overflow-y:auto;overscroll-behavior:contain}
+.ld-pop{background:var(--s);border-radius:24px;padding:30px 24px;text-align:center;max-height:calc(100vh - 80px);overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 /* long names, positions and designations wrap onto more lines instead of overflowing */
 .ld-c .ld-n,.ld-c .ld-r,.ld-pop .ld-n,.ld-pop .ld-r{max-width:100%;overflow-wrap:anywhere}
-.ld-c .ld-t,.ld-pop .ld-t{max-width:100%;white-space:normal;overflow-wrap:anywhere;border-radius:14px;line-height:1.4}
+.ld-c .ld-t,.ld-pop .ld-t{max-width:100%;white-space:pre-line;overflow-wrap:anywhere;border-radius:14px;line-height:1.4}
 
 .ld-pop .ld-ph{width:132px;height:132px}
 .ld-pop p{margin-top:10px;color:var(--mute);text-align:left;white-space:pre-line;overflow-wrap:anywhere}

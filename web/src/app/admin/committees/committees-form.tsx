@@ -131,8 +131,8 @@ function PersonForm({ start, current, submitLabel, onSave, onCancel }: { start: 
         </label>
       </div>
       <label>
-        <span className="mute" style={{ fontSize: 13 }}>Designation (optional), e.g. CEO, Example Data Center Ltd</span>
-        <input className="field" maxLength={160} value={d.designation} onChange={set("designation")} />
+        <span className="mute" style={{ fontSize: 13 }}>Designation (optional), e.g. CEO, Example Data Center Ltd. Press Enter for a new line.</span>
+        <textarea className="field" rows={2} maxLength={160} value={d.designation} onChange={set("designation")} />
       </label>
       <label>
         <span className="mute" style={{ fontSize: 13 }}>Description (shown in View Profile)</span>
