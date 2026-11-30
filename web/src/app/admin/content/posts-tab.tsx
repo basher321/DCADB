@@ -22,13 +22,16 @@ function PostForm({ p, onDone, onCancel }: { p: Post | null; onDone: () => void;
   const [pdf, setPdf] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const s = (k: keyof typeof v) => (x: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: x.target.value });
+  // Latest updates on the home page shows the picture, so the database accepts it only with one
+  // (posts_latest_needs_poster); without a picture the item still goes on News and notices.
+  const hasPicture = !!poster || !!p?.poster_url;
   const submit = async (x: React.FormEvent) => {
     x.preventDefault();
     setBusy(true);
     try {
       const body: Record<string, unknown> = {
         kind: v.kind, title: v.title.trim(), summary: v.summary.trim() || null, body_markdown: v.body,
-        video_url: v.video.trim() || null, link_url: v.link.trim() || null, show_in_latest_updates: v.latest,
+        video_url: v.video.trim() || null, link_url: v.link.trim() || null, show_in_latest_updates: v.latest && hasPicture,
       };
       if (poster) body.poster_media_id = await uploadMedia(poster, v.title);
       if (pdf) body.attachment_media_id = await uploadMedia(pdf, v.title);
@@ -56,7 +59,10 @@ function PostForm({ p, onDone, onCancel }: { p: Post | null; onDone: () => void;
       </div>
       <FilePick label={p?.poster_url ? "Change picture" : "Picture (poster 4:5, 800 × 1000)"} accept="image/png,image/jpeg,image/webp" file={poster} onPick={setPoster} hint="up to 5 MB" />
       <FilePick label={p?.attachment_url ? "Change PDF attachment" : "PDF attachment (optional)"} accept="application/pdf" file={pdf} onPick={setPdf} hint="up to 25 MB" />
-      <label><input type="checkbox" checked={v.latest} onChange={(x) => setV({ ...v, latest: x.target.checked })} /> Show in Latest updates on the home page</label>
+      <label style={{ opacity: hasPicture ? 1 : 0.6 }}>
+        <input type="checkbox" disabled={!hasPicture} checked={v.latest && hasPicture} onChange={(x) => setV({ ...v, latest: x.target.checked })} /> Show in Latest updates on the home page
+        {!hasPicture && " (add a picture first; without one it still shows on News and notices)"}
+      </label>
       <p style={{ display: "flex", gap: 8, marginTop: 12 }}>
         <button className="btn" disabled={busy}>{busy ? "Saving…" : p ? "Save changes" : "Add"}</button>
         {onCancel && <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>}
