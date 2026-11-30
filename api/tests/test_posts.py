@@ -28,7 +28,8 @@ def test_schedule_pin_latest_urls(client, db, signed_in, make_media):
 
     r = client.post("/v1/admin/posts", json={"slug": "test-latest-x", "kind": "news", "title": "Latest",
                                              "show_in_latest_updates": True}, headers=h)
-    assert r.status_code == 422  # a poster is needed
+    assert r.status_code == 201, r.text  # DB-21: no poster needed; the website shows the DCAB logo
+    assert r.json()["show_in_latest_updates"] is True
     poster = make_media()
     lp = make_post(client, h, "test-latest-y", show_in_latest_updates=True, poster_media_id=poster["id"],
                    body_markdown="Hello **world**")

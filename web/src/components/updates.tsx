@@ -17,7 +17,13 @@ export function Updates({ items: UPDATES }: { items: Update[] }) {
           const inner = (
             <>
               <div className="up-img">
-                <img src={u.img} alt={u.title} loading="lazy" />
+                <img
+                  src={u.img}
+                  alt={u.title}
+                  loading="lazy"
+                  // DB-21: a post without a picture shows the whole (wide) DCAB logo, not a cropped one
+                  style={u.img === "/logo.png" ? { objectFit: "contain", padding: 24, background: "#fff" } : undefined}
+                />
                 <span className="up-badge">{u.kind}</span>
                 {isVideo && (
                   <span className="up-play" aria-hidden="true">
