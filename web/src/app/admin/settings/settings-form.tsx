@@ -342,10 +342,51 @@ const GROUP_TEXT: Record<string, [string, string]> = {
   payments: ["Manual payments", "Numbers and bank details members pay to when they enter a transaction ID for finance to verify."],
   mail: ["Email sending", "The mail account the website sends from (account confirmations, password resets, receipts). From cPanel: Email Accounts, Connect Devices."],
   llm: [
-    "AI assistant (Claude)",
-    "The chat assistant answers fees, events and other known topics itself. When this is on, questions it cannot match are answered by Claude using only DCAB's own information. Only the question is sent; the API key is stored encrypted.",
+    "AI assistant (Claude, OpenAI, Groq, Gemini)",
+    "The chat assistant answers only from DCAB's own database: leadership, committees, membership types and fees, the member directory, how to apply, events, training, publications and partners. When this is on, a question its keywords miss is sent to the AI providers in the order below, only to work out which of those topics it is about; if one provider fails the next one takes over. The AI never writes the answer. Only the question is sent; API keys are stored encrypted and never shown again.",
   ],
 };
+
+type LlmResult = { provider: string; label: string; model: string; ok: boolean; answer: string | null };
+
+/** BE-16: asks every provider that has a key and lists each one's result. */
+function LlmTest() {
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<LlmResult[] | null>(null);
+  const [error, setError] = useState("");
+  const test = () => {
+    setBusy(true);
+    setError("");
+    api<{ model: string; answer: string; results: LlmResult[] }>("/v1/admin/settings/llm/test", { method: "POST" })
+      .then((r) => setResults(r.results))
+      .catch((e) => {
+        setResults(null);
+        setError(e.message);
+      })
+      .finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <button type="button" className="btn ghost" onClick={test} disabled={busy}>
+        {busy ? "Testing…" : "Test every provider with the saved keys"}
+      </button>
+      {error && <p className="err" style={{ fontSize: 14, marginTop: 8 }}>{error}</p>}
+      {results && (
+        <div className="card sm" style={{ marginTop: 10 }}>
+          {results.map((r) => (
+            <div key={r.provider} className="row" style={{ padding: "6px 0", gap: 8, alignItems: "flex-start" }}>
+              <span>
+                <b>{r.label}</b> <span className="mute">({r.model})</span>
+                {r.answer && <><br /><span className="mute" style={{ fontSize: 13 }}>{r.answer}</span></>}
+              </span>
+              {r.ok ? <span className="tag">✓ Works</span> : <span className="tag w">Failed</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 function GroupCard({ group, settings, saved, extra }: { group: string; settings: Setting[]; saved: (r: Partial<Setting> & { key: string }) => void; extra?: React.ReactNode }) {
   const [title, help] = GROUP_TEXT[group];
@@ -447,19 +488,9 @@ export function SettingsForm() {
           saved={saved}
           extra={
             <>
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={() =>
-                  api<{ model: string; answer: string }>("/v1/admin/settings/llm/test", { method: "POST" })
-                    .then((r) => toast(`${r.model}: ${r.answer}`))
-                    .catch((e) => toast(e.message))
-                }
-              >
-                Test Claude with the saved key
-              </button>
+              <LlmTest />
               <p className="mute" style={{ fontSize: 13, marginTop: 10 }}>
-                Keyword answers and unanswered questions: Admin portal, assistant (staff can add answers so fewer questions reach Claude).
+                Keyword answers and unanswered questions: Admin portal, assistant (staff can add answers so fewer questions reach the AI providers).
               </p>
             </>
           }

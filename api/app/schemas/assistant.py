@@ -32,10 +32,37 @@ class AskIn(_In):
         return v
 
 
+class Action(_Out):
+    """BE-16 generative UI: a button. link -> open href; ask -> send value as a question; apply -> start the
+    application in the chat (value: a membership type code or "")."""
+    label: str
+    kind: Literal["link", "ask", "apply"]
+    value: str
+
+
+class Card(_Out):
+    title: str
+    subtitle: str | None = None
+    body: str | None = None
+    image: str | None = None
+    href: str | None = None
+    badge: str | None = None
+    action: Action | None = None
+
+
+class Block(_Out):
+    type: Literal["text", "cards", "actions"]
+    title: str | None = None
+    text: str | None = None
+    items: list[Card] | None = None
+    actions: list[Action] | None = None
+
+
 class AskOut(_Out):
     answer: str
     topic: str | None
     suggestions: list[str]
+    blocks: list[Block] = []
 
 
 def _keywords(v: Any) -> list[str]:

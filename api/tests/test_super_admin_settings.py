@@ -72,26 +72,19 @@ def test_brand_site_settings(client, signed_in):
     assert public["brand.logo_url"] == media and public["brand.primary_color"] == "#f47b20"
 
 
-def test_assistant_uses_claude_only_when_enabled_and_unmatched(client, db, monkeypatch):
+def test_assistant_never_shows_model_text(client, db, monkeypatch):
+    """BE-16: a provider only picks the topic; the answer is database data, never the model's words."""
     calls = []
 
-    def fake_complete(cfg, facts, question):
-        calls.append((cfg["model"], facts, question))
-        return "Claude says: please use the Contact page."
-    monkeypatch.setattr(llm_service, "complete", fake_complete)
-    monkeypatch.setattr(llm_service, "config", lambda db: None)
-    assert client.post("/v1/assistant/ask", json={"question": "zzqx hello"}).json()["answer"] == \
-        assistant_service.FALLBACK and calls == []
-    monkeypatch.setattr(llm_service, "config", lambda db: {"model": "claude-opus-5-5", "api_key": KEY})
-    before = db.execute(text("SELECT count(*) FROM dcab.assistant_unanswered")).scalar_one()
+    def fake_classify(db_, question, topics):
+        calls.append(question)
+        return None
+    monkeypatch.setattr(llm_service, "classify", fake_classify)
     body = client.post("/v1/assistant/ask", json={"question": "zzqx parking near the office?"}).json()
-    assert body["answer"].startswith("Claude says") and body["topic"] is None
-    assert db.execute(text("SELECT count(*) FROM dcab.assistant_unanswered")).scalar_one() == before + 1
-    model, facts, question = calls[-1]
-    assert question == "zzqx parking near the office?" and "Membership fees:" in facts and "৳" in facts
+    assert body["answer"] == assistant_service.FALLBACK and body["topic"] is None and calls
     n = len(calls)
     assert client.post("/v1/assistant/ask", json={"question": "fees"}).json()["topic"] == "Membership fees"
-    assert len(calls) == n  # keyword answers never go to Claude
+    assert len(calls) == n  # keyword answers never go to a provider
 
 
 class FakeClient:
@@ -138,10 +131,13 @@ def test_complete_request_shape_and_failures(fake_anthropic):
 def test_llm_test_endpoint(client, signed_in, monkeypatch):
     _, _, h = signed_in("super_admin")
     client.put("/v1/admin/settings/llm.api_key", json={"value": None}, headers=h)
+    for k in ("llm.openai_api_key", "llm.groq_api_key", "llm.gemini_api_key"):
+        client.put(f"/v1/admin/settings/{k}", json={"value": None}, headers=h)
     assert client.post("/v1/admin/settings/llm/test", headers=h).status_code == 409
     client.put("/v1/admin/settings/llm.api_key", json={"value": KEY}, headers=h)
     monkeypatch.setattr(llm_service, "complete", lambda cfg, facts, q: "DCAB is an association.")
     r = client.post("/v1/admin/settings/llm/test", headers=h)
     assert r.status_code == 200 and r.json()["answer"] == "DCAB is an association."
+    assert [x["provider"] for x in r.json()["results"]] == ["claude"] and r.json()["results"][0]["ok"] is True
     monkeypatch.setattr(llm_service, "complete", lambda cfg, facts, q: None)
     assert client.post("/v1/admin/settings/llm/test", headers=h).status_code == 502

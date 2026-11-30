@@ -39,10 +39,20 @@ SETTINGS: dict[str, tuple[str, str, bool, str | None, int]] = {
     "payments.rocket_number": ("Rocket number for manual payments", "payments", False, r"\+8801[3-9][0-9]{8,9}", 15),
     "payments.bank_details": ("Bank account details for manual payments", "payments", False, None, 1000),
     # BE-12 (DB-14): the AI assistant (Claude) and the certificate signature
-    "llm.enabled": ("Let Claude answer questions the keyword answers miss (true or false)", "llm", False,
+    "llm.enabled": ("Let the AI understand questions the keyword answers miss (true or false)", "llm", False,
                     r"true|false", 5),
+    # BE-16: more providers with failover, tried in this order
+    "llm.order": ("Order to try the AI providers (for example claude,openai,groq,gemini)", "llm", False,
+                  r"(claude|openai|groq|gemini)(,(claude|openai|groq|gemini)){0,3}", 40),
+    "llm.api_key": ("Anthropic (Claude) API key", "llm", True, r"sk-ant-[A-Za-z0-9_-]{10,400}", 420),
     "llm.model": ("Claude model (default claude-opus-5-5)", "llm", False, r"claude-[a-z0-9.-]{2,60}", 64),
-    "llm.api_key": ("Anthropic API key", "llm", True, r"sk-ant-[A-Za-z0-9_-]{10,400}", 420),
+    "llm.openai_api_key": ("OpenAI (GPT) API key", "llm", True, r"sk-[A-Za-z0-9_-]{10,400}", 420),
+    "llm.openai_model": ("OpenAI model (default gpt-5-mini)", "llm", False, r"[A-Za-z0-9][A-Za-z0-9._:-]{1,80}", 80),
+    "llm.groq_api_key": ("Groq API key", "llm", True, r"gsk_[A-Za-z0-9]{10,400}", 420),
+    "llm.groq_model": ("Groq model (default llama-3.3-70b-versatile)", "llm", False,
+                       r"[A-Za-z0-9][A-Za-z0-9._:/-]{1,80}", 80),
+    "llm.gemini_api_key": ("Google Gemini API key", "llm", True, r"AIza[0-9A-Za-z_-]{20,100}", 120),
+    "llm.gemini_model": ("Gemini model (default gemini-2.5-flash)", "llm", False, r"gemini-[a-z0-9.-]{1,60}", 70),
     "brand.signatory_name": ("Name printed under the signature on certificates", "brand", False, None, 120),
     "brand.signatory_title": ("Title printed under the signature", "brand", False, None, 120),
     "brand.signature_key": ("Signature image (upload it with the signature button)", "brand", False, None, 300),
@@ -179,16 +189,24 @@ def get_signature(user: CurrentUser = Depends(require_roles()), db: Session = De
 
 @router.post("/settings/llm/test")
 def test_llm(request: Request, user: CurrentUser = Depends(require_roles()), db: Session = Depends(get_db)):
-    """Ask Claude one short question with the saved settings (works even while llm.enabled is false)."""
+    """Ask every provider that has a key one short question, in failover order (works even while
+    llm.enabled is false). BE-16: per-provider results; model and answer of the first that worked."""
     from .services import llm_service
-    key = get_setting(db, "llm.api_key")
-    if not key:
-        raise HTTPException(409, "enter the Anthropic API key first")
-    model = get_setting(db, "llm.model") or llm_service.DEFAULT_MODEL
-    answer = llm_service.complete({"model": model, "api_key": key}, "DCAB is the Data Center Association of Bangladesh.",
-                                  "In one sentence, what is DCAB?")
-    if answer is None:
-        raise HTTPException(502, "Claude did not answer; check the API key and model name")
-    audit(db, "settings.llm_tested", "Claude test question sent", user.id, user.role, client_ip(request))
+    found = llm_service.providers(db, require_enabled=False)
+    if not found:
+        raise HTTPException(409, "enter at least one AI provider API key first")
+    results, first = [], None
+    for p in found:
+        answer = llm_service.ask_provider(p, "DCAB is the Data Center Association of Bangladesh.",
+                                          "In one sentence, what is DCAB?")
+        results.append({"provider": p["name"], "label": llm_service.LABELS[p["name"]], "model": p["model"],
+                        "ok": answer is not None, "answer": answer})
+        if answer is not None and first is None:
+            first = results[-1]
+    audit(db, "settings.llm_tested", "AI providers test question sent", user.id, user.role, client_ip(request),
+          json.dumps({"providers": [r["provider"] for r in results], "ok": [r["provider"] for r in results if r["ok"]]}))
     db.commit()
-    return {"ok": True, "model": model, "answer": answer}
+    if first is None:
+        raise HTTPException(502, "No AI provider answered; check the API keys and model names: "
+                                 + ", ".join(f"{r['label']} failed" for r in results))
+    return {"ok": True, "model": first["model"], "answer": first["answer"], "results": results}

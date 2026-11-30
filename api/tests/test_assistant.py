@@ -5,7 +5,7 @@ import unicodedata
 
 from sqlalchemy import text
 
-FALLBACK = "I can help with fees, renewal, your digital ID, events and applications. Which one do you need?"
+from app.services.assistant_service import FALLBACK  # BE-16: lists the agent's topics
 
 
 def ask(client, q):
@@ -72,7 +72,8 @@ def test_hello_falls_back_and_stores_only_the_question(client, db, caplog):
     with caplog.at_level(logging.INFO):
         r = ask(client, "hello")
     assert r.status_code == 200
-    assert r.json() == {"answer": FALLBACK, "topic": None, "suggestions": r.json()["suggestions"]}
+    assert r.json()["answer"] == FALLBACK and r.json()["topic"] is None
+    assert r.json()["blocks"][0] == {"type": "text", "text": FALLBACK, "title": None, "items": None, "actions": None}
     assert len(r.json()["suggestions"]) == 4
     assert unanswered(db) == before + 1
     row = db.execute(text("""SELECT * FROM dcab.assistant_unanswered ORDER BY created_at DESC, id DESC LIMIT 1""")).mappings().one()

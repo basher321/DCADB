@@ -50,10 +50,10 @@ export const NAV: { label: string; links: NavLink[] }[] = [
 // HERO SLIDER — banners come only from Settings > Home banners (images 1840×690, 8:3, or videos).
 export type Slide = { type: "image" | "video"; src: string; href?: string; poster?: string };
 
-// LATEST UPDATES — poster 4:5 (800×1000). A Video with `video` set opens in a popup.
+// LATEST UPDATES — picture 16:10 (1200×750), optional: without one the card shows text only. A Video with `video` set opens in a popup.
 const poster = (a: string, b: string, label: string) =>
   `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 1000'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23${a}'/><stop offset='1' stop-color='%23${b}'/></linearGradient></defs><rect width='800' height='1000' fill='url(%23g)'/><text x='400' y='510' text-anchor='middle' font-family='sans-serif' font-size='44' fill='white' fill-opacity='.85'>${label}</text></svg>`;
-export type Update = { kind: "Blog" | "Video" | "Post"; img: string; title: string; date: string; href: string; video?: string };
+export type Update = { kind: "Blog" | "Video" | "Post"; img?: string; title: string; date: string; href: string; video?: string };
 // LEADERSHIP — 10 people shown as a pyramid: 1 + 2 + 3 + 4.
 export type Leader = { name: string; role: string; img?: string; tag?: string; bio?: string; email?: string; phone?: string; empty?: boolean; group?: string };
 // MEMBER BENEFITS — photo 8:9 (800×900).

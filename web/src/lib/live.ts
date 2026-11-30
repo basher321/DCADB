@@ -116,7 +116,7 @@ const KIND: Record<string, Update["kind"]> = { blog: "Blog", video: "Video" };
 export const toUpdates = (rows: Post[]): Update[] =>
   rows.map((p) => ({
     kind: KIND[p.kind] || "Post",
-    img: abs(p.poster_url) || "/logo.png",
+    img: abs(p.poster_url) || undefined,
     title: p.title,
     date: fmtDate(p.published_at),
     href: p.link_url || `/news/${p.slug}`,

@@ -17,7 +17,9 @@ from ..core.timeutil import DHAKA
 from .audit import write_audit
 
 log = logging.getLogger("dcab.assistant")
-FALLBACK = "I can help with fees, renewal, your digital ID, events and applications. Which one do you need?"
+FALLBACK = ("I can answer questions about leadership, committees, membership types and fees, the member "
+            "directory, how to apply, events, training, publications and partners, and I can help you apply "
+            "for membership here. Which one do you need?")
 NO_EVENTS = "There are no upcoming events right now."
 WORD = re.compile(r"[\wঀ-৿]+")  # Bengali vowel signs are combining marks; \w alone would split on them
 ANSWER_COLUMNS = "id, topic, keywords, answer, answer_source, display_order AS \"order\", is_active, created_at, updated_at"
@@ -96,32 +98,64 @@ def suggestions(answers: list[dict], chosen: dict | None) -> list[str]:
     return [a["topic"] for a in answers if chosen is None or a["id"] != chosen["id"]][:4]
 
 
-def ask(db: Session, question: str) -> dict:
+def choose_topic(ws: list[str]) -> tuple[str | None, int]:
+    """BE-16 built-in topics (agent_service.TOPICS): the best keyword score; a tie keeps the earlier topic."""
+    from .agent_service import TOPICS
+    best, best_score = None, 0
+    for tid, (_, _, kws) in TOPICS.items():
+        s = score(kws, ws)
+        if s > best_score:
+            best, best_score = tid, s
+    return best, best_score
+
+
+def topic_suggestions(exclude: str | None) -> list[str]:
+    from .agent_service import TOPICS
+    return [v[0] for k, v in TOPICS.items() if v[0] != exclude][:4]
+
+
+def ask(db: Session, question: str, base: str = "") -> dict:
+    """BE-16: every answer is database data. Staff answers first (their text, with cards for fees and events),
+    then the built-in topics; with no keyword match an AI provider may only pick the topic."""
+    from . import agent_service as agent
     answers = active_answers(db)
-    best, _ = choose(answers, question)
-    if best is None:
+    best, best_score = choose(answers, question)
+    tid, t_score = choose_topic(words(question))
+    if best is not None and best_score >= t_score:
+        log.info("assistant answered", extra={"assistant": best["topic"]})
+        out = build_answer(db, best)
+        src = agent.STAFF_SOURCE_TOPIC.get(best["answer_source"])
+        if src:
+            _, blocks = agent.answer(db, src, base)
+            blocks = [{"type": "text", "text": out}] + blocks[1:]
+        elif any(k in best["keywords"] for k in ("apply", "application", "join", "register")):
+            _, blocks = agent.answer(db, "apply", base)  # the staff text, steps, documents per type, apply button
+            if not blocks or blocks[0].get("text") != out:
+                blocks = [{"type": "text", "text": out}] + blocks
+        else:
+            blocks = [{"type": "text", "text": out}]
+        return {"answer": out, "topic": best["topic"], "suggestions": suggestions(answers, best), "blocks": blocks}
+    query = agent.directory_query(question) if tid == "directory" else ""
+    if tid is None:
+        route = llm_route(db, question)  # BE-16: only when the super admin turned it on; picks a topic only
+        if route and route["topic"] != "other":
+            tid, query = route["topic"], route["query"] if route["topic"] == "directory" else ""
+    if tid is None:
         db.execute(text("INSERT INTO dcab.assistant_unanswered (question) VALUES (:q)"), {"q": question})
         db.commit()
-        llm_answer = ask_llm(db, answers, question)  # BE-12: only when the super admin turned it on
-        log.info("assistant answered", extra={"assistant": "llm" if llm_answer else "fallback"})
-        return {"answer": llm_answer or FALLBACK, "topic": None, "suggestions": suggestions(answers, None)}
-    log.info("assistant answered", extra={"assistant": best["topic"]})
-    return {"answer": build_answer(db, best), "topic": best["topic"], "suggestions": suggestions(answers, best)}
+        log.info("assistant answered", extra={"assistant": "fallback"})
+        return {"answer": FALLBACK, "topic": None, "suggestions": topic_suggestions(None),
+                "blocks": agent.fallback_blocks(FALLBACK)}
+    out, blocks = agent.answer(db, tid, base, query)
+    log.info("assistant answered", extra={"assistant": tid})
+    return {"answer": out, "topic": agent.label(tid), "suggestions": topic_suggestions(agent.label(tid)),
+            "blocks": blocks}
 
 
-def facts(db: Session, answers: list[dict]) -> str:
-    """DCAB facts for the optional Claude answer: live fees and events, then the staff answers."""
-    lines = [f"Membership fees: {fees_text(db)}", f"Upcoming events: {events_text(db)}"]
-    lines += [f"{a['topic']}: {a['answer']}" for a in answers if a["answer_source"] == "static" and a["answer"]]
-    return "\n".join(lines)
-
-
-def ask_llm(db: Session, answers: list[dict], question: str) -> str | None:
-    from . import llm_service
-    cfg = llm_service.config(db)
-    if cfg is None:
-        return None
-    return llm_service.complete(cfg, facts(db, answers), question)
+def llm_route(db: Session, question: str) -> dict | None:
+    """BE-16: the AI providers (failover) only classify the question into a topic; None when off or all fail."""
+    from . import agent_service, llm_service
+    return llm_service.classify(db, question, agent_service.classifier_topics())
 
 
 def test(db: Session, question: str) -> dict:

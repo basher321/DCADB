@@ -66,7 +66,8 @@ const EMPTY_FORM = {
   category_code: "", full_name: "", profession: "", organization: "", designation: "", city: "", division: "", experience_years: "", education: "",
 };
 
-export function ApplyWizard() {
+/** The apply flow. `category` preselects a membership type (the chat assistant passes it, BE-16). */
+export function ApplyWizard({ category = "" }: { category?: string } = {}) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [cats, setCats] = useState<Category[]>([]);
   const [app, setApp] = useState<App | null>(null);
@@ -96,7 +97,7 @@ export function ApplyWizard() {
       if (!(e instanceof ApiError && e.status === 404)) toast(explain(e));
     }
     setApp(a);
-    const wanted = queryParam("category");
+    const wanted = category || queryParam("category");
     setForm({
       category_code: a?.category_code || (wanted && c.some((x) => x.code === wanted) ? wanted : "") || c[0]?.code || "",
       full_name: a?.full_name || m.full_name,
@@ -114,7 +115,7 @@ export function ApplyWizard() {
       const inv = await api<{ id: string; invoice_no: string }[]>("/v1/me/invoices").catch(() => []);
       setInvoiceId(inv.find((i) => i.invoice_no === a!.invoice!.invoice_no)?.id || null);
     }
-  }, [refreshCheck]);
+  }, [refreshCheck, category]);
   useEffect(() => {
     // load() awaits the API before it sets any state
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -244,10 +245,10 @@ export function ApplyWizard() {
       <>
         <p>Create an account (or sign in) first. We email you a link to confirm your address.</p>
         <p style={{ marginTop: 12 }}>
-          <Link className="btn g" href="/register?next=/apply">
+          <Link className="btn g" href={`/register?next=${encodeURIComponent(`/apply${category ? `?category=${category}` : ""}`)}`}>
             Create an account
           </Link>{" "}
-          <Link className="btn ghost" href="/login?next=/apply">
+          <Link className="btn ghost" href={`/login?next=${encodeURIComponent(`/apply${category ? `?category=${category}` : ""}`)}`}>
             Sign in
           </Link>
         </p>

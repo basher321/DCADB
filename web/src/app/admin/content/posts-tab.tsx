@@ -56,7 +56,7 @@ function PostForm({ p, onDone, onCancel }: { p: Post | null; onDone: () => void;
         <F label="Video link (https://, optional)"><input className="field" maxLength={500} pattern="https://.*" value={v.video} onChange={s("video")} /></F>
         <F label="Link when clicked (https:// or /page, optional)"><input className="field" maxLength={500} value={v.link} onChange={s("link")} /></F>
       </div>
-      <FilePick label={p?.poster_url ? "Change picture" : "Picture (poster 4:5, 800 × 1000)"} accept="image/png,image/jpeg,image/webp" file={poster} onPick={setPoster} hint="up to 5 MB" />
+      <FilePick label={p?.poster_url ? "Change picture" : "Picture, optional (landscape 16:10, 1200 × 750)"} accept="image/png,image/jpeg,image/webp" file={poster} onPick={setPoster} hint="up to 5 MB" />
       <FilePick label={p?.attachment_url ? "Change PDF attachment" : "PDF attachment (optional)"} accept="application/pdf" file={pdf} onPick={setPdf} hint="up to 25 MB" />
       <label>
         <input type="checkbox" checked={v.latest} onChange={(x) => setV({ ...v, latest: x.target.checked })} /> Show in Latest updates on the home page

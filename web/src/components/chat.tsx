@@ -1,55 +1,176 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { ApplyWizard } from "@/app/apply/wizard";
 import { api } from "@/lib/api";
 
-// Answers come from the DCAB assistant (POST /v1/assistant/ask): keyword answers with live fees and
-// events, and Claude for other questions when the super admin has turned it on.
+// BE-16 (specs/backend/16_assistant_agent.md): the DCAB assistant (POST /v1/assistant/ask) answers only from
+// the database. Answers come as UI blocks (text, cards, buttons); an "apply" button opens the membership
+// application inside the chat (the same flow as /apply: account, details, documents, eligibility, payment).
 const FALLBACK = "Sorry, the assistant is not available right now. Please use the Contact page.";
+const GREETING =
+  "Hi! I can tell you about DCAB's leadership, committees, membership types and fees, the member directory, events, training, publications and partners, and help you apply for membership right here.";
+const STARTERS = ["Membership fees", "How to apply", "Upcoming events", "Leadership"];
+
+type Action = { label: string; kind: "link" | "ask" | "apply"; value: string };
+type Card = { title: string; subtitle?: string | null; body?: string | null; image?: string | null; href?: string | null; badge?: string | null; action?: Action | null };
+type Block = { type: "text" | "cards" | "actions"; title?: string | null; text?: string | null; items?: Card[] | null; actions?: Action[] | null };
+type Ask = { answer: string; topic: string | null; suggestions: string[]; blocks?: Block[] };
+type Msg = { u: true; t: string } | { u: false; blocks: Block[]; suggestions?: string[] };
+
+const textMsg = (t: string): Msg => ({ u: false, blocks: [{ type: "text", text: t }] });
+const external = (href: string) => /^https?:\/\//.test(href);
+
+function Href({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+  return external(href) ? (
+    <a href={href} className={className} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  ) : (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  );
+}
 
 export function Chat() {
   const [open, setOpen] = useState(false);
-  const [msgs, setMsgs] = useState<{ u: boolean; t: string }[]>([
-    { u: false, t: "Hi! Ask about fees, renewal, your digital ID or events." },
-  ]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ u: false, blocks: [{ type: "text", text: GREETING }], suggestions: STARTERS }]);
   const [v, setV] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [applying, setApplying] = useState<string | null>(null); // membership type code ("" = choose in the form)
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [msgs]);
+  }, [msgs, busy]);
+
+  const ask = (raw: string) => {
+    const q = raw.trim().slice(0, 500);
+    if (!q || busy) return;
+    setMsgs((m) => [...m, { u: true, t: q }]);
+    setV("");
+    setBusy(true);
+    api<Ask>("/v1/assistant/ask", { method: "POST", json: { question: q } })
+      .then((r) => setMsgs((m) => [...m, { u: false, blocks: r.blocks?.length ? r.blocks : [{ type: "text", text: r.answer }], suggestions: r.suggestions }]))
+      .catch((err) => setMsgs((m) => [...m, textMsg(err?.status === 429 ? err.message : FALLBACK)]))
+      .finally(() => setBusy(false));
+  };
+
+  const act = (a: Action) => {
+    if (a.kind === "ask") return ask(a.value);
+    if (a.kind === "apply") {
+      setMsgs((m) => [...m, { u: true, t: a.label }]);
+      return setApplying(a.value);
+    }
+  };
+
+  const button = (a: Action, i: number, cls = "chip") =>
+    a.kind === "link" ? (
+      <Href key={i} href={a.value} className={cls}>
+        {a.label}
+      </Href>
+    ) : (
+      <button key={i} type="button" className={cls + (a.kind === "apply" ? " on" : "")} disabled={busy} onClick={() => act(a)}>
+        {a.label}
+      </button>
+    );
+
+  const block = (b: Block, i: number) => {
+    if (b.type === "text") return b.text ? <p key={i}>{b.text}</p> : null;
+    if (b.type === "actions") return <div key={i} className="cacts">{(b.actions || []).map((a, j) => button(a, j))}</div>;
+    return (
+      <div key={i}>
+        {b.title && <div className="ctitle">{b.title}</div>}
+        <div className="ccards">
+          {(b.items || []).map((c, j) => {
+            const inner = (
+              <>
+                {c.image && (
+                  // eslint-disable-next-line @next/next/no-img-element -- API-hosted pictures of any size
+                  <img src={c.image} alt="" loading="lazy" />
+                )}
+                <span>
+                  <b>{c.title}</b>
+                  {c.badge && <span className="tag">{c.badge}</span>}
+                  {c.subtitle && <small>{c.subtitle}</small>}
+                  {c.body && <small className="mute">{c.body}</small>}
+                </span>
+              </>
+            );
+            return (
+              <div key={j} className="ccard">
+                {c.href ? <Href href={c.href} className="cbody">{inner}</Href> : <div className="cbody">{inner}</div>}
+                {c.action && button(c.action, 0, "mini ok")}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
       <button id="fab" aria-label="Open AI assistant" onClick={() => setOpen((o) => !o)}>
         AI
       </button>
-      <div id="chat" role="dialog" aria-label="AI assistant" className={open ? "open" : ""}>
-        <div style={{ padding: 14, borderBottom: "1px solid var(--line)", fontWeight: 600 }}>Ask DCAB Assistant</div>
-        <div id="msgs" ref={box}>
-          {msgs.map((m, i) => (
-            <div key={i} className={"m" + (m.u ? " u" : "")}>
-              {m.t}
-            </div>
-          ))}
+      <div id="chat" role="dialog" aria-label="AI assistant" className={(open ? "open" : "") + (applying !== null ? " wide" : "")}>
+        <div className="chead">
+          <span>{applying !== null ? "Apply for membership" : "Ask DCAB Assistant"}</span>
+          {applying !== null ? (
+            <button type="button" className="mini" onClick={() => setApplying(null)}>
+              Back to chat
+            </button>
+          ) : (
+            <button type="button" className="mini" aria-label="Close assistant" onClick={() => setOpen(false)}>
+              ✕
+            </button>
+          )}
         </div>
-        <form
-          style={{ display: "flex", gap: 6, padding: 10, borderTop: "1px solid var(--line)" }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const q = v.trim();
-            if (!q) return;
-            setMsgs((m) => [...m, { u: true, t: q }]);
-            setV("");
-            api<{ answer: string }>("/v1/assistant/ask", { method: "POST", json: { question: q.slice(0, 500) } })
-              .then((r) => setMsgs((m) => [...m, { u: false, t: r.answer }]))
-              .catch((err) => setMsgs((m) => [...m, { u: false, t: err?.status === 429 ? err.message : FALLBACK }]));
-          }}
-        >
-          <input className="field" placeholder="Type a question" style={{ margin: 0 }} value={v} onChange={(e) => setV(e.target.value)} />
-          <button className="btn">Send</button>
-        </form>
+        {applying !== null ? (
+          <div id="chatapply">
+            <ApplyWizard key={applying} category={applying} />
+            <p className="mute" style={{ fontSize: 13, marginTop: 8 }}>
+              Paid types: use Pay now on the Payment step; your application goes to review once the payment is confirmed. Free types go
+              straight to review. You get an email when an admin approves you.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div id="msgs" ref={box} aria-live="polite">
+              {msgs.map((m, i) =>
+                m.u ? (
+                  <div key={i} className="m u">
+                    {m.t}
+                  </div>
+                ) : (
+                  <div key={i} className="m bot">
+                    {m.blocks.map(block)}
+                    {i === msgs.length - 1 && !!m.suggestions?.length && (
+                      <div className="cacts">{m.suggestions.map((s, j) => button({ label: s, kind: "ask", value: s }, j))}</div>
+                    )}
+                  </div>
+                ),
+              )}
+              {busy && <div className="m bot mute">Looking it up…</div>}
+            </div>
+            <form
+              style={{ display: "flex", gap: 6, padding: 10, borderTop: "1px solid var(--line)" }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask(v);
+              }}
+            >
+              <input className="field" placeholder="Type a question" aria-label="Your question" style={{ margin: 0 }} maxLength={500} value={v} onChange={(e) => setV(e.target.value)} />
+              <button className="btn" disabled={busy}>
+                Send
+              </button>
+            </form>
+          </>
+        )}
       </div>
     </>
   );
