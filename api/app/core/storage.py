@@ -163,7 +163,8 @@ IMAGE_TYPES = {"JPEG": ("image/jpeg", "jpg"), "PNG": ("image/png", "png"), "WEBP
 
 
 def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list, allow_webp: bool = False,
-                 square: int | None = None, any_image: bool = False) -> tuple[pathlib.Path, str, int, int]:
+                 square: int | None = None, any_image: bool = False,
+                 max_side: int | None = None) -> tuple[pathlib.Path, str, int, int]:
     """Open with Pillow (JPEG or PNG; WebP when allowed) and re-save without metadata;
     optionally centre-cropped to a square of `square` px. Returns (path, type, w, h).
     any_image (BE-15, application documents): phone MPO photos, WebP, GIF, BMP and TIFF are accepted too
@@ -188,7 +189,7 @@ def _clean_image(src: pathlib.Path, folder: pathlib.Path, temps: list, allow_web
                     from PIL import ImageOps as _ops
                     img = _ops.fit(img, (square, square), centering=(0.5, 0.5))
                 else:
-                    img.thumbnail((MAX_SIDE, MAX_SIDE))
+                    img.thumbnail((max_side or MAX_SIDE, max_side or MAX_SIDE))
                 if fmt == "MPO" or (fmt not in ("JPEG", "PNG") and not (fmt == "WEBP" and allow_webp)):
                     alpha = img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info)
                     fmt = "PNG" if alpha else "JPEG"
@@ -356,3 +357,152 @@ def range_response(path: pathlib.Path, range_header: str | None, media_type: str
     return StreamingResponse(chunks(), status_code=206, media_type=media_type,
                              headers={**headers, "Content-Range": f"bytes {start}-{end}/{size}",
                                       "Content-Length": str(length)})
+
+
+# --- BE-17 chat files -----------------------------------------------------------------------------------------------
+
+OOXML = {"word/document.xml": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+         "xl/workbook.xml": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+         "ppt/presentation.xml": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx")}
+CHAT_EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/webm": "webm",
+            "audio/webm": "weba", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav",
+            "application/pdf": "pdf", "text/plain": "txt", "text/csv": "csv"}
+CHAT_EXT.update({ct: ext for ct, ext in OOXML.values()})
+CHAT_IMAGE_SIDE = 2000
+
+
+def chat_max_bytes() -> int:
+    return int(os.environ.get("CHAT_UPLOAD_MAX_BYTES") or 16 * 1024 * 1024)
+
+
+def _chat_unsupported():
+    return AppError("unsupported_file", "This kind of file cannot be sent. Send a picture, PDF, Word, Excel, "
+                    "PowerPoint, text or CSV file, audio or an MP4 video.", 415)
+
+
+def _ooxml_type(path: pathlib.Path) -> str | None:
+    """A .docx/.xlsx/.pptx: a ZIP with its main part, no macros. Nothing is extracted."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            if len(names) > 20000:
+                return None
+            lowered = {n.lower() for n in names}
+            if any(n.endswith("vbaproject.bin") or n.endswith(".bin") and "activex" in n for n in lowered):
+                return None
+            if "[content_types].xml" not in lowered:
+                return None
+            types = z.read("[Content_Types].xml")[:200_000].lower()
+            if b"macroenabled" in types:
+                return None
+            for part, (ct, _) in OOXML.items():
+                if part in names:
+                    return ct
+    except Exception:
+        return None
+    return None
+
+
+def _sniff_chat(path: pathlib.Path, head: bytes, filename: str, voice: bool) -> str | None:
+    """Content type of a non-picture chat file, from its bytes (the name only picks text vs CSV)."""
+    if head.startswith(b"%PDF-"):
+        return "application/pdf"
+    if head[4:8] == b"ftyp":
+        if head[8:12] in (b"M4A ", b"M4B ") or voice:
+            return "audio/mp4"
+        return "video/mp4" if is_mp4(head) else None
+    if head.startswith(b"\x1a\x45\xdf\xa3"):  # EBML (WebM)
+        if voice:
+            return "audio/webm"
+        with open(path, "rb") as f:
+            start = f.read(8192)
+        return "video/webm" if re.search(rb"V_(VP8|VP9|AV1)", start) else "audio/webm"
+    if head.startswith(b"OggS"):
+        return "audio/ogg"
+    if head.startswith(b"ID3") or head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+        return "audio/mpeg"
+    if head.startswith(b"RIFF") and head[8:12] == b"WAVE":
+        return "audio/wav"
+    if head.startswith(b"PK\x03\x04"):
+        return _ooxml_type(path)
+    low = filename.lower()
+    if low.endswith((".txt", ".csv")):
+        data = path.read_bytes()
+        if b"\x00" in data:
+            return None
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+        return "text/csv" if low.endswith(".csv") else "text/plain"
+    return None
+
+
+IMAGE_MAGIC = (b"\xff\xd8\xff", b"\x89PNG", b"GIF8", b"BM", b"II*\x00", b"MM\x00*")
+
+
+def save_chat_file(fileobj, folder_key: str, filename: str, voice: bool = False) -> tuple[StoredFile, str]:
+    """BE-17: store a chat file under root/folder_key/<uuid>.<ext>. Returns (stored, kind) with kind
+    image|video|audio|voice|document. Pictures are re-saved without metadata (at most 2000 px); PDFs have
+    scripts switched off (as BE-15); Office files must be macro-free .docx/.xlsx/.pptx. Raises 413/415."""
+    max_bytes = chat_max_bytes()
+    folder = path_for(folder_key + "/x").parent
+    _mkdirs(folder)
+    temps: list[pathlib.Path] = []
+    try:
+        fd, tmp_name = tempfile.mkstemp(dir=folder, prefix=".upload-")
+        tmp = pathlib.Path(tmp_name)
+        temps.append(tmp)
+        size = 0
+        with os.fdopen(fd, "wb") as out:
+            while True:
+                chunk = fileobj.read(CHUNK)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > max_bytes:
+                    raise AppError("file_too_large", f"The file is larger than {max_bytes // (1024 * 1024)} MB.",
+                                   413)
+                out.write(chunk)
+        if size == 0:
+            raise _chat_unsupported()
+        with open(tmp, "rb") as f:
+            head = f.read(16)
+        width = height = None
+        if head[4:8] == b"ftyp" and head[8:12] in HEIF_BRANDS:
+            raise AppError("unsupported_file", "iPhone HEIC photos cannot be read. On the iPhone choose Settings > "
+                           "Camera > Formats > Most Compatible, or send a screenshot instead.", 415)
+        is_image = head.startswith(IMAGE_MAGIC) or (head.startswith(b"RIFF") and head[8:12] == b"WEBP")
+        if is_image:
+            final_tmp, content_type, width, height = _clean_image(tmp, folder, temps, allow_webp=True, any_image=True,
+                                                                  max_side=CHAT_IMAGE_SIDE)
+            kind = "image"
+        else:
+            content_type = _sniff_chat(tmp, head, filename, voice)
+            if content_type is None:
+                raise _chat_unsupported()
+            if content_type == "application/pdf":
+                raw = tmp.read_bytes()
+                safe = _pdf_defused(raw)
+                if safe is None:
+                    raise AppError("unsupported_file", "This PDF contains scripts or attached files. Save or print "
+                                   "it as a new PDF and send that.", 415)
+                if safe != raw:
+                    tmp.write_bytes(safe)
+            final_tmp = tmp
+            kind = ("voice" if voice else "audio") if content_type.startswith("audio/") else \
+                "video" if content_type.startswith("video/") else "document"
+        key = f"{folder_key}/{uuid.uuid4()}.{CHAT_EXT[content_type]}"
+        target = path_for(key)
+        digest, final_size = _sha256(final_tmp), final_tmp.stat().st_size
+        os.replace(final_tmp, target)
+        temps.remove(final_tmp)
+        os.chmod(target, 0o640)
+        return StoredFile(key, content_type, final_size, digest, width, height), kind
+    finally:
+        for t in temps:  # only the temporary files this call created
+            try:
+                t.unlink()
+            except FileNotFoundError:
+                pass

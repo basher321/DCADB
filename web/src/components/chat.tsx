@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApplyWizard } from "@/app/apply/wizard";
+import { Messenger } from "@/components/messenger";
 import { api } from "@/lib/api";
 
 // BE-16 (specs/backend/16_assistant_agent.md): the DCAB assistant (POST /v1/assistant/ask) answers only from
 // the database. Answers come as UI blocks (text, cards, buttons); an "apply" button opens the membership
 // application inside the chat (the same flow as /apply: account, details, documents, eligibility, payment).
+// BE-17 (specs/backend/17_chat.md): a second tab, Chats, where signed-in people message each other.
 const FALLBACK = "Sorry, the assistant is not available right now. Please use the Contact page.";
 const GREETING =
   "Hi! I can tell you about DCAB's leadership, committees, membership types and fees, the member directory, events, training, publications and partners, and help you apply for membership right here.";
@@ -37,6 +39,9 @@ function Href({ href, className, children }: { href: string; className?: string;
 
 export function Chat() {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<"ai" | "chats">("ai");
+  const [unread, setUnread] = useState(0);
+  const onUnread = useCallback((n: number) => setUnread(n), []);
   const [msgs, setMsgs] = useState<Msg[]>([{ u: false, blocks: [{ type: "text", text: GREETING }], suggestions: STARTERS }]);
   const [v, setV] = useState("");
   const [busy, setBusy] = useState(false);
@@ -114,23 +119,39 @@ export function Chat() {
 
   return (
     <>
-      <button id="fab" aria-label="Open AI assistant" onClick={() => setOpen((o) => !o)}>
+      <button id="fab" aria-label={unread ? `Open chat, ${unread} unread` : "Open AI assistant and chats"} onClick={() => setOpen((o) => !o)}>
         AI
+        {unread > 0 && <span className="fab-badge">{unread > 99 ? "99+" : unread}</span>}
       </button>
-      <div id="chat" role="dialog" aria-label="AI assistant" className={(open ? "open" : "") + (applying !== null ? " wide" : "")}>
+      <div id="chat" role="dialog" aria-label={tab === "chats" ? "Chats" : "AI assistant"} className={(open ? "open" : "") + (applying !== null && tab === "ai" ? " wide" : "") + (tab === "chats" ? " chats" : "")}>
         <div className="chead">
-          <span>{applying !== null ? "Apply for membership" : "Ask DCAB Assistant"}</span>
-          {applying !== null ? (
+          {applying !== null && tab === "ai" ? (
+            <span>Apply for membership</span>
+          ) : (
+            <span className="ctabs" role="tablist">
+              <button type="button" role="tab" aria-selected={tab === "ai"} className={tab === "ai" ? "on" : ""} onClick={() => setTab("ai")}>
+                AI assistant
+              </button>
+              <button type="button" role="tab" aria-selected={tab === "chats"} className={tab === "chats" ? "on" : ""} onClick={() => setTab("chats")}>
+                Chats
+                {unread > 0 && <span className="ctab-badge">{unread > 99 ? "99+" : unread}</span>}
+              </button>
+            </span>
+          )}
+          {applying !== null && tab === "ai" ? (
             <button type="button" className="mini" onClick={() => setApplying(null)}>
               Back to chat
             </button>
           ) : (
-            <button type="button" className="mini" aria-label="Close assistant" onClick={() => setOpen(false)}>
+            <button type="button" className="mini" aria-label="Close" onClick={() => setOpen(false)}>
               ✕
             </button>
           )}
         </div>
-        {applying !== null ? (
+        <div className="ctab-chats" hidden={tab !== "chats"}>
+          <Messenger active={open && tab === "chats"} onUnread={onUnread} />
+        </div>
+        {tab !== "ai" ? null : applying !== null ? (
           <div id="chatapply">
             <ApplyWizard key={applying} category={applying} />
             <p className="mute" style={{ fontSize: 13, marginTop: 8 }}>

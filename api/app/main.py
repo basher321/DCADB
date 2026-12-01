@@ -21,6 +21,7 @@ from .api.admin_members import router as admin_members_router
 from .api.admin_settings import router as admin_settings_router
 from .api.admin_training import router as admin_training_router
 from .api.certificates import router as certificates_router
+from .api.chat import router as chat_router
 from .api.contact import router as contact_router
 from .api.admin_users import router as admin_users_router
 from .api.applications import router as applications_router
@@ -127,3 +128,4 @@ app.include_router(admin_dashboard_router)
 app.include_router(admin_reports_router)
 app.include_router(assistant_router)
 app.include_router(admin_assistant_router)
+app.include_router(chat_router)
