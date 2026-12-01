@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ORGS } from "@/lib/data";
-import { abs, getPartnerOrg } from "@/lib/live";
+import { abs, getPartnerOrg, getSettings, str } from "@/lib/live";
 import { PageHead } from "./sections";
 
 const BG: Record<string, string> = {
@@ -11,7 +11,9 @@ const BG: Record<string, string> = {
 
 /** Partner organization page (CAB / BITPFC) from the API; empty fields are hidden. */
 export async function OrgPage({ k }: { k: keyof typeof ORGS }) {
-  const api = await getPartnerOrg(k);
+  const [api, settings] = await Promise.all([getPartnerOrg(k), getSettings()]);
+  // Logo set on the Settings page (Brand tab) replaces the placeholder picture.
+  const logo = abs(str(settings, `brand.${k}_logo_url`)) || undefined;
   const local = ORGS[k];
   const o = api
     ? {
@@ -29,7 +31,13 @@ export async function OrgPage({ k }: { k: keyof typeof ORGS }) {
       <PageHead title={o.name} sub="Partner organization of DCAB" />
       <div className="org">
         <div className="org-l" style={{ background: o.bg }}>
-          {o.img ? <img src={o.img} alt={o.name} /> : <span aria-hidden="true">{o.icon}</span>}
+          {logo ? (
+            <img className="org-logo" src={logo} alt={`${o.name} logo`} />
+          ) : o.img ? (
+            <img src={o.img} alt={o.name} />
+          ) : (
+            <span aria-hidden="true">{o.icon}</span>
+          )}
         </div>
         <div className="org-r">
           <h2>{o.name}</h2>

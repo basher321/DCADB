@@ -158,6 +158,9 @@ SHAPES = {
     "brand.logo_white_url": _media_or_url,
     "brand.favicon_url": _media_or_url,
     "brand.share_image_url": _media_or_url,
+    # partner organization logos on /cab and /bitpfc (public)
+    "brand.cab_logo_url": _media_or_url,
+    "brand.bitpfc_logo_url": _media_or_url,
     "brand.primary_color": _colour,
     "brand.accent_color": _colour,
     # BE-13 leadership empty position cards (public)

@@ -102,6 +102,8 @@ const BRAND_IMAGES: [string, string, string][] = [
   ["brand.logo_white_url", "White logo (footer)", "Shown on the dark blue footer."],
   ["brand.favicon_url", "Favicon (browser tab icon)", "A square PNG, at least 64 × 64."],
   ["brand.share_image_url", "Share image", "Shown when a page is shared on social media (1200 × 630)."],
+  ["brand.cab_logo_url", "Cloud Association of Bangladesh logo", "Shown on the /cab page in place of the placeholder picture."],
+  ["brand.bitpfc_logo_url", "Bangladesh ICT Professional Friends Club logo", "Shown on the /bitpfc page in place of the placeholder picture."],
 ];
 const BRAND_TEXT: [string, string][] = [
   ["site.name", "Organisation name"],

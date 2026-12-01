@@ -302,6 +302,7 @@ body{overflow-x:hidden}
 .org-l{border-radius:24px;min-height:260px;display:grid;place-items:center;font-size:84px;color:#fff;box-shadow:0 16px 34px -22px #13294b99;overflow:hidden}
 
 .org-l img{width:100%;height:100%;object-fit:cover}
+.org-l img.org-logo{width:auto;height:auto;max-width:72%;max-height:200px;object-fit:contain;background:#fff;padding:18px;border-radius:20px;box-shadow:0 12px 28px -14px #0b141a66}
 
 .org-r{background:var(--s);border:1px solid #e3ebf6;border-radius:24px;padding:28px}
 

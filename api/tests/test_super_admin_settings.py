@@ -72,6 +72,22 @@ def test_brand_site_settings(client, signed_in):
     assert public["brand.logo_url"] == media and public["brand.primary_color"] == "#f47b20"
 
 
+def test_partner_organization_logos(client, signed_in):
+    """The /cab and /bitpfc logos are set on the Settings page and are public."""
+    _, _, h = signed_in("admin")
+    cab, bitpfc = f"/v1/media/{uuid.uuid4()}", "https://example.org/bitpfc-logo.png"
+    assert client.put("/v1/admin/site-settings/brand.cab_logo_url", json={"value": cab}, headers=h).status_code == 200
+    assert client.put("/v1/admin/site-settings/brand.bitpfc_logo_url", json={"value": bitpfc},
+                      headers=h).status_code == 200
+    assert client.put("/v1/admin/site-settings/brand.cab_logo_url", json={"value": "javascript:alert(1)"},
+                      headers=h).status_code == 422
+    public = client.get("/v1/settings/public").json()
+    assert public["brand.cab_logo_url"] == cab and public["brand.bitpfc_logo_url"] == bitpfc
+    _, _, member = signed_in("member")
+    assert client.put("/v1/admin/site-settings/brand.cab_logo_url", json={"value": ""},
+                      headers=member).status_code == 403
+
+
 def test_assistant_never_shows_model_text(client, db, monkeypatch):
     """BE-16: a provider only picks the topic; the answer is database data, never the model's words."""
     calls = []
