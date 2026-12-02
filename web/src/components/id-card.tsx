@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { api, getMe } from "@/lib/api";
 
 /** Decorative pseudo-QR (same algorithm as the prototype). Replace with a real QR once IDs are live. */
 export function PseudoQR({ seed }: { seed: string }) {
@@ -34,6 +35,40 @@ export function PseudoQR({ seed }: { seed: string }) {
       {finder(0, 14)}
     </svg>
   );
+}
+
+/** The QR SVG from the API has a fixed width and height and no viewBox; give it one so it scales to the box. */
+function fitSvg(svg: string): string {
+  const m = svg.match(/^<svg\b([^>]*)>/);
+  if (!m) return svg;
+  const w = m[1].match(/\bwidth="([\d.]+)"/)?.[1];
+  const h = m[1].match(/\bheight="([\d.]+)"/)?.[1];
+  if (!w || !h || /\bviewBox=/.test(m[1])) return svg;
+  const attrs = m[1].replace(/\s(width|height)="[\d.]+"/g, "");
+  return `<svg${attrs} viewBox="0 0 ${w} ${h}" width="100%" height="100%">` + svg.slice(m[0].length);
+}
+
+type DigitalId = { member_no: string; full_name: string; category_name: string; status: string; valid_until: string | null; qr_svg: string };
+const STATUS_TEXT: Record<string, string> = { active: "Active", expired: "Expired", suspended: "Suspended", terminated: "Ended" };
+const dhakaDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric" });
+
+/** Home page card: the signed-in member's own digital ID (real member number, category and QR from the
+ * database); visitors who are signed out, or not members yet, see the sample card. */
+export function HomeIdCard() {
+  const [id, setId] = useState<DigitalId | null>(null);
+  useEffect(() => {
+    let live = true;
+    getMe()
+      .then((me) => (me ? api<DigitalId>("/v1/me/digital-id") : null))
+      .then((d) => live && d && setId(d))
+      .catch(() => {}); // not signed in or not a member: keep the sample card
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!id) return <IdCard />;
+  const status = id.status === "active" && id.valid_until ? `Valid until ${dhakaDate(id.valid_until)}` : STATUS_TEXT[id.status] || id.status;
+  return <IdCard name={id.full_name} memberNo={id.member_no} category={id.category_name} status={status} qrSvg={id.qr_svg} />;
 }
 
 /** The home page shows a sample card; the member portal passes the real digital ID (with its QR SVG). */
@@ -73,7 +108,7 @@ export function IdCard({
           <b>{id}</b>
         </div>
         <div className="qr" style={big ? { width: 130, height: 130 } : undefined}>
-          {qrSvg ? <span style={{ display: "block", width: "100%", height: "100%" }} dangerouslySetInnerHTML={{ __html: qrSvg }} /> : <PseudoQR seed={id} />}
+          {qrSvg ? <span style={{ display: "block", width: "100%", height: "100%" }} dangerouslySetInnerHTML={{ __html: fitSvg(qrSvg) }} /> : <PseudoQR seed={id} />}
         </div>
       </div>
       <div className="row" style={{ marginTop: 22, alignItems: "flex-end" }}>

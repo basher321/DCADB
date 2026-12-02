@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { HeroSlider } from "@/components/hero-slider";
-import { IdCard } from "@/components/id-card";
+import { HomeIdCard } from "@/components/id-card";
 import { LeadershipGrid } from "@/components/leadership";
 import { Empty, EventGrid, MemberBenefits, StatsBar } from "@/components/sections";
 import { Updates } from "@/components/updates";
@@ -47,7 +47,7 @@ export default async function Home() {
             See membership types
           </Link>
         </div>
-        <IdCard />
+        <HomeIdCard />
         <div className="card gcard">
           <div>
             <b>{stats.total.toLocaleString("en-US")}</b>

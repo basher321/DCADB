@@ -103,7 +103,9 @@ h3{font-size:18px}
 
 .row{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 
-.qr{width:96px;height:96px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px}
+.qr{width:96px;height:96px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px;flex:none;overflow:hidden}
+.qr svg{display:block;width:100%;height:100%}
+.idcard .row>div{min-width:0;overflow-wrap:anywhere}
 
 .tag{display:inline-block;padding:3px 12px;border-radius:999px;font-size:13px;font-weight:600;background:var(--g2);color:var(--g)}
 

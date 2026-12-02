@@ -39,6 +39,19 @@ function Href({ href, className, children }: { href: string; className?: string;
 
 export function Chat() {
   const [open, setOpen] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const fabRef = useRef<HTMLButtonElement>(null);
+  // A click or tap anywhere outside the panel (and outside the AI button) closes it; what was typed stays.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (!t || !t.isConnected || panelRef.current?.contains(t) || fabRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
   const [tab, setTab] = useState<"ai" | "chats">("ai");
   const [unread, setUnread] = useState(0);
   const onUnread = useCallback((n: number) => setUnread(n), []);
@@ -119,11 +132,11 @@ export function Chat() {
 
   return (
     <>
-      <button id="fab" aria-label={unread ? `Open chat, ${unread} unread` : "Open AI assistant and chats"} onClick={() => setOpen((o) => !o)}>
+      <button id="fab" ref={fabRef} aria-label={unread ? `Open chat, ${unread} unread` : "Open AI assistant and chats"} onClick={() => setOpen((o) => !o)}>
         AI
         {unread > 0 && <span className="fab-badge">{unread > 99 ? "99+" : unread}</span>}
       </button>
-      <div id="chat" role="dialog" aria-label={tab === "chats" ? "Chats" : "AI assistant"} className={(open ? "open" : "") + (applying !== null && tab === "ai" ? " wide" : "") + (tab === "chats" ? " chats" : "")}>
+      <div id="chat" ref={panelRef} role="dialog" aria-label={tab === "chats" ? "Chats" : "AI assistant"} className={(open ? "open" : "") + (applying !== null && tab === "ai" ? " wide" : "") + (tab === "chats" ? " chats" : "")}>
         <div className="chead">
           {applying !== null && tab === "ai" ? (
             <span>Apply for membership</span>
