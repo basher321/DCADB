@@ -275,9 +275,10 @@ def directory(db: Session, base: str, query: str = "") -> tuple[str, list]:
                             GROUP BY category_name ORDER BY count(*) DESC, category_name""")).mappings().all()
     # the same count as "Verified members" on the home page: every active member (counts only)
     active = db.execute(text("SELECT count(*) FROM dcab.members WHERE status = 'active'")).scalar_one()
-    answer = (f"DCAB has {active} active members. The public member directory lists {total} of them"
-              + (": " + "; ".join(f"{r['category_name']}: {r['n']}" for r in by) if by else "")
-              + ". Ask me to find a member by name, organization, profession or city.")
+    answer = (f"DCAB has {active} active members."
+              + (f" The public member directory lists {total} of them" + (": " + "; ".join(
+                  f"{r['category_name']}: {r['n']}" for r in by) if by else "") + "." if total else "")
+              + " Ask me to find a member by name, organization, profession or city.")
     cards = [{"title": r["category_name"], "badge": str(r["n"]), "href": "/directory"} for r in by]
     return answer, [_text(answer)] + ([_cards(cards)] if cards else []) + [_actions(_more("directory"))]
 
