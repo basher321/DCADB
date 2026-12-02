@@ -1,9 +1,11 @@
 """BE-16 assistant agent (specs/backend/16_assistant_agent.md): every answer is built from database rows.
 
 Topics: leadership, committees, membership types and fees, member directory, how to apply, events,
-training, publications and partners. Each builder returns the plain-text answer and UI blocks (text,
+training, publications and partners; BE-19 adds the website's own information: about pages, news and
+notices, the partner organizations (CAB, BITPFC) and contact details. Each builder returns the plain-text answer and UI blocks (text,
 cards, actions) made from the same rows. No model writes any of this text; an AI provider may only pick
 which topic a question is about (llm_service.classify)."""
+import re
 import unicodedata
 
 from sqlalchemy import text
@@ -37,11 +39,24 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
                  ["partner", "sponsor", "অংশীদার", "স্পনসর"]),
     "directory": ("Member directory", "finding members of DCAB, the member list, a member's name or company",
                   ["directory", "find", "search", "who", "ডিরেক্টরি", "খুঁজ"]),
+    # BE-19 website information
+    "organizations": ("CAB and BITPFC", "the partner organizations Cloud Association of Bangladesh (CAB) and "
+                      "Bangladesh ICT Professional Friends Club (BITPFC)",
+                      ["cab", "bitpfc", "cloud", "club", "friends"]),
+    "about": ("About DCAB", "what DCAB is: the association, its mission, vision, objectives and history",
+              ["about", "mission", "vision", "history", "objective", "goal", "purpose", "সম্পর্কে", "লক্ষ্য",
+               "উদ্দেশ্য", "ইতিহাস"]),
+    "news": ("News and notices", "latest news, notices, announcements and updates published on the website",
+             ["news", "notice", "announce", "update", "latest", "circular", "খবর", "নোটিশ", "ঘোষণা", "সংবাদ"]),
+    "contact": ("Contact", "how to contact DCAB: email, phone, office address, office hours, social media",
+                ["contact", "email", "phone", "address", "facebook", "linkedin", "যোগাযোগ", "ঠিকানা", "ফোন",
+                 "ইমেইল"]),
 }
 STAFF_SOURCE_TOPIC = {"membership_fees": "fees", "upcoming_events": "events"}
 SITE = {"leadership": "/leadership", "committees": "/committees", "fees": "/membership", "apply": "/apply",
         "events": "/events", "training": "/training", "publications": "/publications", "partners": "/partners",
-        "directory": "/directory"}
+        "directory": "/directory", "about": "/about", "news": "/news", "organizations": "/partners",
+        "contact": "/contact"}
 DOC_LABELS = {"photo": "Photo", "national_id": "National ID", "passport": "Passport", "student_id": "Student ID",
               "employment_proof": "Employment proof", "academic_certificate": "Academic certificate",
               "trade_license": "Trade licence", "recommendation_letter": "Recommendation letter", "other": "Other"}
@@ -260,8 +275,79 @@ def directory(db: Session, base: str, query: str = "") -> tuple[str, list]:
     return answer, [_text(answer)] + ([_cards(cards)] if cards else []) + [_actions(_more("directory"))]
 
 
+# --- BE-19 website information ---------------------------------------------------------------------------------------
+
+MD_MARKS = re.compile(r"!\[[^\]]*\]\([^)]*\)|[#>*_`|~]+|\[([^\]]*)\]\([^)]*\)")
+
+
+def _plain(md: str | None, limit: int = 400) -> str:
+    """The start of a Markdown text as plain words (links keep their text)."""
+    t = MD_MARKS.sub(lambda m: m.group(1) or " ", md or "")
+    t = " ".join(t.split())
+    return t if len(t) <= limit else t[:limit].rsplit(" ", 1)[0] + " ..."
+
+
+def about(db: Session, base: str, query: str = "") -> tuple[str, list]:
+    rows = db.execute(text("""SELECT slug, title, summary, body_markdown FROM dcab.page_public_v
+                              ORDER BY (slug = 'about') DESC, title""")).mappings().all()
+    if not rows:
+        return "The About page is not published yet.", [_text("The About page is not published yet.")]
+    first = rows[0]
+    answer = f"{first['title']}: {first['summary'] or _plain(first['body_markdown'])}"
+    cards = [{"title": r["title"], "body": r["summary"] or _plain(r["body_markdown"], 160),
+              "href": "/about" if r["slug"] == "about" else None} for r in rows]
+    return answer, [_text(answer), _cards(cards), _actions(_more("about"), ("Leadership", "ask", "Leadership"))]
+
+
+def news(db: Session, base: str, query: str = "") -> tuple[str, list]:
+    from .post_service import public_list
+    rows, _ = public_list(db, kind=None, page=1, limit=MAX_CARDS)
+    if not rows:
+        return "No news or notices are published right now.", [_text("No news or notices are published right now.")]
+    answer = "Latest news and notices: " + "; ".join(
+        f"{r['title']} ({_date(r['published_at'].astimezone(DHAKA))})" for r in rows) + "."
+    cards = [{"title": r["title"], "subtitle": r["kind"].capitalize() + " · " + _date(r["published_at"].astimezone(DHAKA)),
+              "body": r["summary"], "image": _abs(base, r["poster_url"]), "badge": "Pinned" if r["is_pinned"] else None,
+              "href": r["link_url"] or f"/news/{r['slug']}"} for r in rows]
+    return answer, [_text(answer), _cards(cards), _actions(_more("news"))]
+
+
+def organizations(db: Session, base: str, query: str = "") -> tuple[str, list]:
+    rows = db.execute(text("""SELECT slug, name, short_text, website_url FROM dcab.partner_organization_public_v
+                              ORDER BY name""")).mappings().all()
+    if not rows:
+        return "No partner organizations are published yet.", [_text("No partner organizations are published yet.")]
+    # the organization the question names (its short name, or a distinctive word of its name); else both
+    from .assistant_service import words
+    asked = set(words(query or ""))
+    common = {"association", "bangladesh", "of", "the", "and", "ict"}
+    pick = [r for r in rows if r["slug"] in asked
+            or asked & ({w for w in words(r["name"]) if w not in common})] or rows
+    answer = " ".join(f"{r['name']}: {_plain(r['short_text'], 300)}" for r in pick)
+    cards = [{"title": r["name"], "subtitle": "Partner organization of DCAB", "body": _plain(r["short_text"], 160),
+              "href": f"/{r['slug']}"} for r in pick]
+    return answer, [_text(answer), _cards(cards), _actions(_more("partners"))]
+
+
+def contact(db: Session, base: str, query: str = "") -> tuple[str, list]:
+    from .settings_service import public
+    s = public(db)
+    c = s.get("contact") if isinstance(s.get("contact"), dict) else {}
+    # as the Contact page: the contact.<field> setting first, then the older "contact" object
+    lines = [(lbl, s.get(f"contact.{k}") or c.get(k)) for lbl, k in (
+        ("Email", "email"), ("Phone", "phone"), ("Address", "address"), ("Office hours", "office_hours"))]
+    lines = [(lbl, v) for lbl, v in lines if v]
+    social = dict(s.get("social")) if isinstance(s.get("social"), dict) else {}
+    social.update({k[7:-4]: v for k, v in s.items() if re.fullmatch(r"social\.[a-z0-9_]+_url", k) and v})
+    answer = ("Contact DCAB: " + "; ".join(f"{lbl}: {v}" for lbl, v in lines) + "." if lines
+              else "You can reach DCAB through the Contact page.")
+    acts = [_more("contact")] + [(k.capitalize(), "link", v) for k, v in social.items() if isinstance(v, str) and v]
+    return answer, [_text(answer), _actions(*acts)]
+
+
 BUILDERS = {"leadership": leadership, "committees": committees, "fees": fees, "apply": apply, "events": events,
-            "training": training, "publications": publications, "partners": partners, "directory": directory}
+            "training": training, "publications": publications, "partners": partners, "directory": directory,
+            "about": about, "news": news, "organizations": organizations, "contact": contact}
 
 
 def answer(db: Session, topic: str, base: str, query: str = "") -> tuple[str, list]:

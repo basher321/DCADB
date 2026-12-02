@@ -11,14 +11,24 @@ import { api } from "@/lib/api";
 // the database. Answers come as UI blocks (text, cards, buttons); an "apply" button opens the membership
 // application inside the chat (the same flow as /apply: account, details, documents, eligibility, payment).
 // BE-17 (specs/backend/17_chat.md): a second tab, Chats, where signed-in people message each other.
+// BE-19 (specs/backend/19_agent_site_and_commands.md): website information too; a signed-in super admin's
+// commands are carried out by the API with their own session, each change only after they press Confirm.
 const FALLBACK = "Sorry, the assistant is not available right now. Please use the Contact page.";
 const GREETING =
-  "Hi! I can tell you about DCAB's leadership, committees, membership types and fees, the member directory, events, training, publications and partners, and help you apply for membership right here.";
+  "Hi! I can tell you about DCAB, its leadership, committees, membership types and fees, the member directory, events, training, publications, partners, news and notices, CAB and BITPFC and how to contact us, and help you apply for membership right here.";
 const STARTERS = ["Membership fees", "How to apply", "Upcoming events", "Leadership"];
 
 type Action = { label: string; kind: "link" | "ask" | "apply"; value: string };
 type Card = { title: string; subtitle?: string | null; body?: string | null; image?: string | null; href?: string | null; badge?: string | null; action?: Action | null };
-type Block = { type: "text" | "cards" | "actions"; title?: string | null; text?: string | null; items?: Card[] | null; actions?: Action[] | null };
+type Block = {
+  type: "text" | "cards" | "actions" | "confirm" | "data";
+  title?: string | null;
+  text?: string | null;
+  items?: Card[] | null;
+  actions?: Action[] | null;
+  code?: string | null;
+  token?: string | null;
+};
 type Ask = { answer: string; topic: string | null; suggestions: string[]; blocks?: Block[] };
 type Msg = { u: true; t: string } | { u: false; blocks: Block[]; suggestions?: string[] };
 
@@ -59,6 +69,7 @@ export function Chat() {
   const [v, setV] = useState("");
   const [busy, setBusy] = useState(false);
   const [applying, setApplying] = useState<string | null>(null); // membership type code ("" = choose in the form)
+  const [decided, setDecided] = useState<Record<string, "confirmed" | "cancelled">>({}); // confirm cards by token
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -74,6 +85,18 @@ export function Chat() {
     api<Ask>("/v1/assistant/ask", { method: "POST", json: { question: q } })
       .then((r) => setMsgs((m) => [...m, { u: false, blocks: r.blocks?.length ? r.blocks : [{ type: "text", text: r.answer }], suggestions: r.suggestions }]))
       .catch((err) => setMsgs((m) => [...m, textMsg(err?.status === 429 ? err.message : FALLBACK)]))
+      .finally(() => setBusy(false));
+  };
+
+  // BE-19: the super admin confirms (or cancels) one change the agent proposed
+  const decide = (token: string, ok: boolean) => {
+    if (busy || decided[token]) return;
+    setDecided((d) => ({ ...d, [token]: ok ? "confirmed" : "cancelled" }));
+    if (!ok) return setMsgs((m) => [...m, textMsg("Cancelled. Nothing was changed.")]);
+    setBusy(true);
+    api<Ask>("/v1/assistant/command/confirm", { method: "POST", json: { token } })
+      .then((r) => setMsgs((m) => [...m, { u: false, blocks: r.blocks?.length ? r.blocks : [{ type: "text", text: r.answer }] }]))
+      .catch((err) => setMsgs((m) => [...m, textMsg(err instanceof Error ? err.message : FALLBACK)]))
       .finally(() => setBusy(false));
   };
 
@@ -97,7 +120,42 @@ export function Chat() {
     );
 
   const block = (b: Block, i: number) => {
-    if (b.type === "text") return b.text ? <p key={i}>{b.text}</p> : null;
+    if (b.type === "text")
+      return b.text ? (
+        <p key={i}>
+          {b.title && <b className="cagent">{b.title}: </b>}
+          {b.text}
+        </p>
+      ) : null;
+    if (b.type === "data")
+      return (
+        <details key={i} className="cdata">
+          <summary>{b.title || "Result"}</summary>
+          <pre>{b.code}</pre>
+        </details>
+      );
+    if (b.type === "confirm") {
+      const state = b.token ? decided[b.token] : "cancelled";
+      return (
+        <div key={i} className="cconfirm">
+          <b>{b.title}</b>
+          <code>{b.text}</code>
+          {b.code && b.code !== "{}" && <pre>{b.code}</pre>}
+          {state ? (
+            <small className="mute">{state === "confirmed" ? "Confirmed." : "Cancelled."}</small>
+          ) : (
+            <div className="cacts">
+              <button type="button" className="mini ok" disabled={busy} onClick={() => decide(b.token!, true)}>
+                Confirm
+              </button>
+              <button type="button" className="mini no" disabled={busy} onClick={() => decide(b.token!, false)}>
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    }
     if (b.type === "actions") return <div key={i} className="cacts">{(b.actions || []).map((a, j) => button(a, j))}</div>;
     return (
       <div key={i}>

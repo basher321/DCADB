@@ -135,7 +135,7 @@ def ask(db: Session, question: str, base: str = "") -> dict:
         else:
             blocks = [{"type": "text", "text": out}]
         return {"answer": out, "topic": best["topic"], "suggestions": suggestions(answers, best), "blocks": blocks}
-    query = agent.directory_query(question) if tid == "directory" else ""
+    query = agent.directory_query(question) if tid == "directory" else question if tid == "organizations" else ""
     if tid is None:
         route = llm_route(db, question)  # BE-16: only when the super admin turned it on; picks a topic only
         if route and route["topic"] != "other":

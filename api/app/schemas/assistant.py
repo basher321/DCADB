@@ -51,11 +51,19 @@ class Card(_Out):
 
 
 class Block(_Out):
-    type: Literal["text", "cards", "actions"]
+    """BE-19 adds confirm (a super admin's change waiting for Confirm: text "METHOD path", code = JSON body,
+    token for /v1/assistant/command/confirm) and data (a result shown as collapsible JSON in code)."""
+    type: Literal["text", "cards", "actions", "confirm", "data"]
     title: str | None = None
     text: str | None = None
     items: list[Card] | None = None
     actions: list[Action] | None = None
+    code: str | None = None
+    token: str | None = None
+
+
+class ConfirmIn(_In):
+    token: str = Field(min_length=20, max_length=100000)
 
 
 class AskOut(_Out):

@@ -686,3 +686,10 @@ header{display:flex}
 .perm-list input{margin-top:3px;flex:none}
 .perm-list em{color:var(--mute);font-style:normal;font-size:12px}
 .perm-list label.perm-changed{border-color:var(--am);background:#fff8ec}
+/* BE-19 super admin agent: confirm cards and look-up results in the assistant chat */
+.cconfirm{border:1px solid var(--am);background:#fff8ec;border-radius:12px;padding:10px 12px;margin:6px 0;display:grid;gap:6px}
+.cconfirm code{font-size:12px;word-break:break-all}
+.cconfirm pre,.cdata pre{margin:0;max-height:220px;overflow:auto;font-size:11px;background:var(--s);border:1px solid var(--line);border-radius:8px;padding:8px;white-space:pre-wrap;word-break:break-word}
+.cdata{margin:6px 0;font-size:13px}
+.cdata summary{cursor:pointer;color:var(--b)}
+.cagent{color:var(--g)}
