@@ -22,6 +22,7 @@ class _Out(BaseModel):
 
 class AskIn(_In):
     question: str = Field(min_length=1, max_length=500)
+    previous_topic: str | None = Field(None, max_length=200)  # the topic of the last answer: follow-ups keep it
 
     @field_validator("question")
     @classmethod

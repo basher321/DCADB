@@ -75,7 +75,7 @@ def test_hello_falls_back_and_stores_only_the_question(client, db, caplog):
     assert r.json()["answer"] == FALLBACK and r.json()["topic"] is None
     assert r.json()["blocks"][0] == {"type": "text", "text": FALLBACK, "title": None, "items": None, "actions": None,
                                          "code": None, "token": None}
-    assert len(r.json()["suggestions"]) == 4
+    assert r.json()["suggestions"] == [] and len(r.json()["blocks"]) == 1
     assert unanswered(db) == before + 1
     row = db.execute(text("""SELECT * FROM dcab.assistant_unanswered ORDER BY created_at DESC, id DESC LIMIT 1""")).mappings().one()
     assert row["question"] == "hello" and row["reviewed_at"] is None and row["reviewed_by"] is None

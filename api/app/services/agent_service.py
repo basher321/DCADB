@@ -67,8 +67,13 @@ DIRECTORY_STOP = {"find", "search", "who", "is", "the", "a", "an", "of", "in", "
                   "people", "can", "you", "are", "does", "ডিরেক্টরি", "সদস্য", "how", "many", "right", "now",
                   "total", "count", "give", "all", "what", "current", "currently", "today", "active", "has",
                   "have", "number", "your", "its", "our", "আছে", "আছেন", "কত", "কতজন", "মোট", "তালিকা", "দিন",
-                  "এখন", "বর্তমানে", "কি", "কী", "সদস্যরা", "সদস্যদের"}
+                  "এখন", "বর্তমানে", "কি", "কী", "সদস্যরা", "সদস্যদের", "name", "names", "their", "them",
+                  "those", "these", "everyone", "নাম", "তাদের"}
+# words asking for the members themselves (a list of names), not their number
+LIST_WORDS = {"list", "names", "name", "show", "all", "who", "them", "everyone", "তালিকা", "নাম", "কারা"}
 MAX_CARDS = 6
+MAX_NAMES = 20
+NO_MATCH = "No member in the public directory matches"
 
 
 def label(topic: str) -> str:
@@ -262,7 +267,7 @@ def directory(db: Session, base: str, query: str = "") -> tuple[str, list]:
                                    FROM dcab.member_directory_v WHERE {where}
                                    ORDER BY full_name, id LIMIT :n"""), {**params, "n": MAX_CARDS}).mappings().all()
         if not rows:
-            answer = f'No member in the public directory matches "{query}". The directory lists {total} members.'
+            answer = f'{NO_MATCH} "{query}". The directory lists {total} members.'
             return answer, [_text(answer), _actions(_more("directory"))]
         answer = f'Members matching "{query}": ' + "; ".join(
             r["full_name"] + (f" ({r['organization']})" if r["organization"] else "") for r in rows) + "."
@@ -281,6 +286,32 @@ def directory(db: Session, base: str, query: str = "") -> tuple[str, list]:
               + " Ask me to find a member by name, organization, profession or city.")
     cards = [{"title": r["category_name"], "badge": str(r["n"]), "href": "/directory"} for r in by]
     return answer, [_text(answer)] + ([_cards(cards)] if cards else []) + [_actions(_more("directory"))]
+
+
+def wants_list(ws: list[str]) -> bool:
+    return any(w in LIST_WORDS for w in ws)
+
+
+def directory_list(db: Session, base: str, query: str = "") -> tuple[str, list]:
+    """The members by name: only those in the public directory (the others chose not to be listed)."""
+    from .member_service import photo_url
+    active = db.execute(text("SELECT count(*) FROM dcab.members WHERE status = 'active'")).scalar_one()
+    rows = db.execute(text("""SELECT id, full_name, profession, organization, designation, city, category_name,
+                                     photo_storage_key FROM dcab.member_directory_v
+                              ORDER BY full_name, id""")).mappings().all()
+    if not rows:
+        answer = f"DCAB has {active} active members; none of them is listed in the public member directory yet."
+        return answer, [_text(answer)]
+    names = "; ".join(r["full_name"] + (f" ({r['organization']})" if r["organization"] else "") for r in rows[:MAX_NAMES])
+    more = f"; and {len(rows) - MAX_NAMES} more on the directory page" if len(rows) > MAX_NAMES else ""
+    hidden = active - len(rows)
+    answer = (f"Members in the public directory ({len(rows)} of {active} active): {names}{more}."
+              + (f" The other {hidden} are not listed publicly." if hidden > 0 else ""))
+    cards = [{"title": r["full_name"], "subtitle": " · ".join(x for x in (r["designation"], r["organization"]) if x)
+              or None, "body": " · ".join(x for x in (r["profession"], r["city"]) if x) or None,
+              "badge": r["category_name"], "image": photo_url(r["id"], r["photo_storage_key"], base),
+              "href": "/directory"} for r in rows]
+    return answer, [_text(answer), _cards(cards), _actions(_more("directory"))]
 
 
 # --- BE-19 website information ---------------------------------------------------------------------------------------
@@ -362,6 +393,9 @@ def answer(db: Session, topic: str, base: str, query: str = "") -> tuple[str, li
     return BUILDERS[topic](db, base, query)
 
 
+def topic_of_label(name: str | None) -> str | None:
+    return next((k for k, v in TOPICS.items() if v[0] == name), None)
+
+
 def fallback_blocks(text_: str) -> list:
-    return [_text(text_), _actions(*[(v[0], "ask", v[0]) for v in TOPICS.values()],
-                                   ("Apply here in the chat", "apply", ""))]
+    return [_text(text_)]  # one short line, no list of buttons

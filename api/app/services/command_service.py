@@ -48,7 +48,9 @@ Rules:
   runs; after a change runs you continue with the next step.
 - Bodies and queries use exactly the listed field names. Leave out optional fields you do not need.
 - If the request cannot be done with these operations, or a step failed and cannot be fixed, reply done and
-  say so briefly. Reply in the language of the message (English or Bangla)."""
+  say so briefly in one short sentence. Reply in the language of the message (English or Bangla).
+- Answer only from the results of the operations above (this website's database). Never answer from your own
+  knowledge or any other source. A question that needs no admin data or action is not_command."""
 
 
 # --- the operations: this API's own /v1/admin routes -------------------------------------------------------------
@@ -240,6 +242,8 @@ def _continue(db, user_id: str, session_token: str, command: str, steps: list[di
             blocks.append(_text("Done."))
             return _out(blocks, "Done.")
         if step["action"] == "done":
+            if not steps:
+                return None  # nothing was looked up: the answer comes from the database assistant, not the model
             blocks.append({"type": "text", "title": "Agent", "text": step["say"]})
             return _out(blocks, step["say"])
         if not allowed(step["method"], step["path"]):

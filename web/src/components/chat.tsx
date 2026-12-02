@@ -71,6 +71,7 @@ export function Chat() {
   const [applying, setApplying] = useState<string | null>(null); // membership type code ("" = choose in the form)
   const [decided, setDecided] = useState<Record<string, "confirmed" | "cancelled">>({}); // confirm cards by token
   const box = useRef<HTMLDivElement>(null);
+  const topic = useRef<string | null>(null); // the last answer's topic: a follow-up question continues it
 
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -82,8 +83,11 @@ export function Chat() {
     setMsgs((m) => [...m, { u: true, t: q }]);
     setV("");
     setBusy(true);
-    api<Ask>("/v1/assistant/ask", { method: "POST", json: { question: q } })
-      .then((r) => setMsgs((m) => [...m, { u: false, blocks: r.blocks?.length ? r.blocks : [{ type: "text", text: r.answer }], suggestions: r.suggestions }]))
+    api<Ask>("/v1/assistant/ask", { method: "POST", json: { question: q, previous_topic: topic.current } })
+      .then((r) => {
+        if (r.topic) topic.current = r.topic;
+        setMsgs((m) => [...m, { u: false, blocks: r.blocks?.length ? r.blocks : [{ type: "text", text: r.answer }], suggestions: r.suggestions }]);
+      })
       .catch((err) => setMsgs((m) => [...m, textMsg(err?.status === 429 ? err.message : FALLBACK)]))
       .finally(() => setBusy(false));
   };

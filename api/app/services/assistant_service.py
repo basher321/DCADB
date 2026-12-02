@@ -17,9 +17,7 @@ from ..core.timeutil import DHAKA
 from .audit import write_audit
 
 log = logging.getLogger("dcab.assistant")
-FALLBACK = ("I can answer questions about leadership, committees, membership types and fees, the member "
-            "directory, how to apply, events, training, publications and partners, and I can help you apply "
-            "for membership here. Which one do you need?")
+FALLBACK = "Sorry, I have no answer for that. Ask about members, fees, events, leadership or how to apply."
 NO_EVENTS = "There are no upcoming events right now."
 WORD = re.compile(r"[\wঀ-৿]+")  # Bengali vowel signs are combining marks; \w alone would split on them
 ANSWER_COLUMNS = "id, topic, keywords, answer, answer_source, display_order AS \"order\", is_active, created_at, updated_at"
@@ -120,7 +118,20 @@ def topic_suggestions(exclude: str | None) -> list[str]:
     return [v[0] for k, v in TOPICS.items() if v[0] != exclude][:4]
 
 
-def ask(db: Session, question: str, base: str = "") -> dict:
+def _follow_up(db: Session, previous: str | None, question: str, base: str):
+    """A question with no topic of its own continues the last answer's topic, when it makes sense there:
+    after the member directory, "name" or "show them" lists the members and a word searches for a member."""
+    from . import agent_service as agent
+    if agent.topic_of_label(previous) != "directory":
+        return None
+    query = agent.directory_query(question)
+    if query:
+        out, blocks = agent.directory(db, base, query)
+        return None if out.startswith(agent.NO_MATCH) else (out, blocks)
+    return agent.directory_list(db, base) if agent.wants_list(words(question)) else None
+
+
+def ask(db: Session, question: str, base: str = "", previous_topic: str | None = None) -> dict:
     """BE-16: every answer is database data. Staff answers first (their text, with cards for fees and events),
     then the built-in topics; with no keyword match an AI provider may only pick the topic."""
     from . import agent_service as agent
@@ -142,6 +153,17 @@ def ask(db: Session, question: str, base: str = "") -> dict:
             blocks = [{"type": "text", "text": out}]
         return {"answer": out, "topic": best["topic"], "suggestions": suggestions(answers, best), "blocks": blocks}
     query = agent.directory_query(question) if tid == "directory" else question if tid == "organizations" else ""
+    if tid == "directory" and not query and agent.wants_list(words(question)):
+        out, blocks = agent.directory_list(db, base)
+        log.info("assistant answered", extra={"assistant": tid})
+        return {"answer": out, "topic": agent.label(tid), "suggestions": topic_suggestions(agent.label(tid)),
+                "blocks": blocks}
+    if tid is None:
+        follow = _follow_up(db, previous_topic, question, base)
+        if follow:
+            log.info("assistant answered", extra={"assistant": "directory"})
+            return {"answer": follow[0], "topic": agent.label("directory"),
+                    "suggestions": topic_suggestions(agent.label("directory")), "blocks": follow[1]}
     if tid is None:
         route = llm_route(db, question)  # BE-16: only when the super admin turned it on; picks a topic only
         if route and route["topic"] != "other":
@@ -150,8 +172,7 @@ def ask(db: Session, question: str, base: str = "") -> dict:
         db.execute(text("INSERT INTO dcab.assistant_unanswered (question) VALUES (:q)"), {"q": question})
         db.commit()
         log.info("assistant answered", extra={"assistant": "fallback"})
-        return {"answer": FALLBACK, "topic": None, "suggestions": topic_suggestions(None),
-                "blocks": agent.fallback_blocks(FALLBACK)}
+        return {"answer": FALLBACK, "topic": None, "suggestions": [], "blocks": agent.fallback_blocks(FALLBACK)}
     out, blocks = agent.answer(db, tid, base, query)
     log.info("assistant answered", extra={"assistant": tid})
     return {"answer": out, "topic": agent.label(tid), "suggestions": topic_suggestions(agent.label(tid)),

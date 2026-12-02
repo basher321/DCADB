@@ -87,8 +87,7 @@ def test_out_of_scope_falls_back_and_stores_the_question(client, db):
     before = db.execute(text("SELECT count(*) FROM dcab.assistant_unanswered")).scalar_one()
     body = ask(client, "zzqx weather tomorrow")
     assert body["answer"] == assistant_service.FALLBACK and body["topic"] is None
-    labels = [a["label"] for a in actions(body)]
-    assert "Leadership" in labels and "Apply here in the chat" in labels
+    assert actions(body) == [] and body["suggestions"] == [] and len(body["blocks"]) == 1  # one short line only
     assert db.execute(text("SELECT count(*) FROM dcab.assistant_unanswered")).scalar_one() == before + 1
 
 

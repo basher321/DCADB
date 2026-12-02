@@ -23,7 +23,7 @@ def ask(body: AskIn, request: Request, db: Session = Depends(get_db),
         out = command_service.command(db, user, dcab_session, body.question)
         if out is not None:
             return out
-    return assistant_service.ask(db, body.question, api_base(request))
+    return assistant_service.ask(db, body.question, api_base(request), body.previous_topic)
 
 
 @router.post("/command/confirm", response_model=AskOut)

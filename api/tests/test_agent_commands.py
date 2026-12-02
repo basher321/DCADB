@@ -91,12 +91,42 @@ def test_contact_from_settings(client, signed_in):
     assert body["topic"] == "Contact" and "agent-test@dcaban.org" in body["answer"]
 
 
-@pytest.mark.parametrize("q", ["how many members right now", "how many members are right now",
-                               "give me the list of members", "কতজন সদস্য আছে"])
+@pytest.mark.parametrize("q", ["how many members right now", "how many members are right now", "কতজন সদস্য আছে"])
 def test_member_count_questions_answer_from_the_database(client, db, q):
     active = db.execute(text("SELECT count(*) FROM dcab.members WHERE status = 'active'")).scalar_one()
     body = ask(client, q)
     assert body["topic"] == "Member directory" and f"DCAB has {active} active members" in body["answer"]
+
+
+def _listed(db):
+    active = db.execute(text("SELECT count(*) FROM dcab.members WHERE status = 'active'")).scalar_one()
+    names = db.execute(text("SELECT full_name FROM dcab.member_directory_v ORDER BY full_name, id")).scalars().all()
+    return active, names
+
+
+@pytest.mark.parametrize("q", ["show the member list", "give me the list of members", "member names"])
+def test_member_list_questions_list_the_directory_names(client, db, q):
+    active, names = _listed(db)
+    body = ask(client, q)
+    assert body["topic"] == "Member directory" and "Ask me to find" not in body["answer"]
+    if names:
+        assert body["answer"].startswith(f"Members in the public directory ({len(names)} of {active} active): ")
+        assert names[0] in body["answer"]
+    else:
+        assert f"DCAB has {active} active members; none of them" in body["answer"]
+
+
+def test_follow_up_continues_the_member_topic(client, db, monkeypatch):
+    monkeypatch.setattr(llm_service, "providers", lambda db, require_enabled=True: [])
+    active, names = _listed(db)
+    first = ask(client, "how many members right now")
+    r = client.post("/v1/assistant/ask", json={"question": "name", "previous_topic": first["topic"]})
+    assert r.status_code == 200 and r.json()["topic"] == "Member directory"
+    assert (names[0] if names else f"DCAB has {active} active members") in r.json()["answer"]
+    # without the context the same word is the short fallback; a random word after the topic is too
+    assert ask(client, "name")["answer"] == assistant_service.FALLBACK
+    r = client.post("/v1/assistant/ask", json={"question": "zzqxnobody", "previous_topic": "Member directory"})
+    assert r.json()["answer"] == assistant_service.FALLBACK and r.json()["suggestions"] == []
 
 
 @pytest.mark.parametrize("q,topic", [("membership fees", "Membership types and fees"),
@@ -129,6 +159,14 @@ def test_not_command_gets_the_normal_answer(client, signed_in, script):
     replies.append('{"action": "not_command"}')
     body = ask(client, "membership fees", s)
     assert body["topic"] != "Super admin agent" and not blocks(body, "confirm") and len(planner_calls(seen)) == 1
+
+
+def test_model_text_without_a_lookup_is_never_shown(client, signed_in, script):
+    replies, _ = script
+    _, _, s = signed_in("super_admin")
+    replies.append('{"action": "done", "say": "Paris is the capital of France."}')
+    body = ask(client, "membership fees", s)
+    assert "Paris" not in str(body) and body["topic"] is not None and not blocks(body, "confirm")
 
 
 def test_lookup_runs_and_reaches_the_model(client, signed_in, script):
