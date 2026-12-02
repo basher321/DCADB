@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { toast, ToastButton } from "@/components/toast";
-import { API_URL, api, getMe, type Me } from "@/lib/api";
+import { API_URL, api, can, getMe, type Me } from "@/lib/api";
 
 const MODS: [string, string[]][] = [
   ["Membership management", ["Applications", "Member database", "Categories", "Renewals and verification"]],
@@ -36,36 +36,39 @@ function lastYear() {
   return `from=${f(from)}&to=${f(to)}`;
 }
 
-/** Chips that lead somewhere real; the rest keep the reference's placeholder behaviour. */
-function chipHref(c: string, role: string): string | null {
+/** Chips that lead somewhere real; the rest keep the reference's placeholder behaviour. BE-18: by permission. */
+function chipHref(c: string, me: Me): string | null {
   const range = lastYear();
-  const map: Record<string, string> = {
-    Applications: "#applications",
-    "Audit logs": "#audit",
-    Growth: `${API_URL}/v1/admin/reports/membership-growth.csv?${range}`,
-    Revenue: `${API_URL}/v1/admin/reports/revenue.csv?${range}`,
-    Engagement: `${API_URL}/v1/admin/reports/engagement.csv?${range}`,
-    "Financial reports": `${API_URL}/v1/admin/reports/revenue.csv?${range}`,
-  };
-  if (role === "admin" || role === "super_admin" || role === "content_editor") {
+  const map: Record<string, string> = {};
+  if (can(me, "applications")) map.Applications = "#applications";
+  if (can(me, "audit")) map["Audit logs"] = "#audit";
+  if (can(me, "reports")) map.Growth = `${API_URL}/v1/admin/reports/membership-growth.csv?${range}`;
+  if (can(me, "finance", "reports")) {
+    map.Revenue = `${API_URL}/v1/admin/reports/revenue.csv?${range}`;
+    map["Financial reports"] = `${API_URL}/v1/admin/reports/revenue.csv?${range}`;
+  }
+  if (can(me, "events", "reports")) map.Engagement = `${API_URL}/v1/admin/reports/engagement.csv?${range}`;
+  if (can(me, "events")) {
     map["Create events"] = "/admin/content?tab=events";
     map.Registrations = "/admin/content?tab=events";
     map.Attendance = "/admin/content?tab=events";
+  }
+  if (can(me, "content")) {
     map.News = "/admin/content?tab=news";
     map.Notices = "/admin/content?tab=news";
     map.Gallery = "/admin/content?tab=gallery";
   }
-  if (role === "admin" || role === "super_admin") map.Categories = "/admin/content?tab=types";
-  if (role === "admin" || role === "super_admin" || role === "content_editor") {
+  if (can(me, "categories")) map.Categories = "/admin/content?tab=types";
+  if (can(me, "committees")) {
     map["Executive committee"] = "/admin/committees";
     map["Sub committees"] = "/admin/committees";
     map["Divisional committees"] = "/admin/committees";
   }
-  if (role === "admin" || role === "super_admin") {
+  if (can(me, "users")) {
     map["Admin roles"] = "/admin/users";
     map["Staff permissions"] = "/admin/users";
   }
-  if (role === "super_admin") {
+  if (me.role === "super_admin") {
     map.Branding = "/admin/settings";
     map.Integrations = "/admin/settings";
   }
@@ -87,7 +90,7 @@ export function AdminDashboard() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the dashboard");
     }
-    if (m.role === "admin" || m.role === "super_admin") {
+    if (can(m, "applications")) {
       const r = await api<{ items: Row[] }>("/v1/admin/applications?status=under_review&status=payment_pending&limit=20").catch(() => ({ items: [] }));
       setApps(r.items);
     }
@@ -137,19 +140,23 @@ export function AdminDashboard() {
   return (
     <>
       {error && <p className="err">{error}</p>}
-      {(me.role === "admin" || me.role === "super_admin") && (
+      {(me.role === "super_admin" || can(me, "categories", "events", "content", "users")) && (
         <p style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 8 }}>
           {me.role === "super_admin" && (
             <Link className="btn ghost" href="/admin/settings">
               Settings: brand, signature, payments, mail and AI assistant
             </Link>
           )}
-          <Link className="btn ghost" href="/admin/content">
-            Website content: membership types, events, news, publications, gallery, partners
-          </Link>
-          <Link className="btn ghost" href="/admin/users">
-            Users and staff: invite staff and choose roles
-          </Link>
+          {can(me, "categories", "events", "content") && (
+            <Link className="btn ghost" href="/admin/content">
+              Website content: membership types, events, news, publications, gallery, partners
+            </Link>
+          )}
+          {can(me, "users") && (
+            <Link className="btn ghost" href="/admin/users">
+              Users and staff: invite staff, choose roles and permissions
+            </Link>
+          )}
         </p>
       )}
       <div className="grid g4">
@@ -168,7 +175,7 @@ export function AdminDashboard() {
             <tbody>
               {apps === null ? (
                 <tr>
-                  <td className="mute">Applications are reviewed by admins.</td>
+                  <td className="mute">Reviewing applications is not part of your permissions.</td>
                 </tr>
               ) : apps.length ? (
                 apps.map((a) => (
@@ -236,7 +243,7 @@ export function AdminDashboard() {
               <b>{m}</b>
               <div className="chips">
                 {items.map((c) => {
-                  const href = chipHref(c, me.role);
+                  const href = chipHref(c, me);
                   return href ? (
                     <a key={c} href={href} className="chip" target={href.startsWith("http") ? "_blank" : undefined} rel="noopener">
                       {c}

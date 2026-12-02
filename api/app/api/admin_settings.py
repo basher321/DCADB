@@ -4,13 +4,13 @@ path /v1/admin/settings is the integration settings page from BE-03, so these li
 from fastapi import APIRouter, Depends, Path, Request
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission
 from ..db import get_db
 from ..schemas.settings import RevisionOut, SettingIn, SettingOut, SettingRow
 from ..services import settings_service as svc
 
 router = APIRouter(prefix="/v1/admin/site-settings", tags=["admin settings"])
-admin = require_roles("admin")
+admin = require_permission("site_settings")
 KEY = Path(pattern=r"^[a-z][a-z0-9_.]{1,60}$")
 
 

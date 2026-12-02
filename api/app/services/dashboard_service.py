@@ -1,6 +1,7 @@
 """Admin dashboard in one call (specs/backend/10_reports_assistant.md contract 1). Read-only. Each staff
-role gets only its sections; a section it may not see is absent from the answer, not empty. Money comes
-from report_service.revenue, so the dashboard, the revenue report and finance_daily_v agree."""
+person gets only the sections their permission areas allow (BE-18); a section they may not see is absent
+from the answer, not empty. Money comes from report_service.revenue, so the dashboard, the revenue report
+and finance_daily_v agree."""
 from datetime import date, timedelta
 
 from sqlalchemy import text
@@ -10,12 +11,14 @@ from ..schemas.audit import AUDIT_SELECT, audit_item
 from . import report_service as rs
 
 ALL = ("members", "money", "events", "activity", "inbox")
-SECTIONS_BY_ROLE = {
-    "super_admin": ALL,
-    "admin": ALL,
-    "finance": ("members", "money"),
-    "content_editor": ("members", "events", "inbox"),
-}
+# BE-18: sections follow permission areas ("members" counts: every staff role). With the role defaults this is
+# exactly the old split: admin all; finance members + money; content editor members + events + inbox.
+SECTION_PERMISSION = {"members": None, "money": "finance", "events": "events", "activity": "audit", "inbox": "messages"}
+
+
+def sections(permissions) -> tuple[str, ...]:
+    have = set(permissions)
+    return tuple(n for n in ALL if SECTION_PERMISSION[n] is None or SECTION_PERMISSION[n] in have)
 PENDING = ("submitted", "payment_pending", "under_review")
 
 
@@ -73,8 +76,7 @@ def inbox(db: Session) -> dict:
     return {"new_messages": int(n), "latest": [dict(r) for r in latest]}
 
 
-def build(db: Session, role: str, today: date) -> dict:
-    allowed = SECTIONS_BY_ROLE.get(role, ())
+def build(db: Session, allowed: tuple[str, ...], today: date) -> dict:
     makers = {"members": lambda: members(db, today), "money": lambda: money(db, today),
               "events": lambda: events(db, today), "activity": lambda: activity(db), "inbox": lambda: inbox(db)}
     return {name: makers[name]() for name in ALL if name in allowed}

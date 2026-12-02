@@ -15,14 +15,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, require_roles
+from ..core.auth import CurrentUser, require_permission
 from ..core.errors import AppError
 from ..core.numbers import fee_display
 from ..db import get_db
 from ..services.media_service import audit, write
 
 router = APIRouter(prefix="/v1/admin", tags=["admin membership categories"])
-admin = require_roles("admin")
+admin = require_permission("categories")
 
 DocKind = Literal["photo", "national_id", "passport", "student_id", "employment_proof", "academic_certificate",
                   "trade_license", "recommendation_letter", "other"]

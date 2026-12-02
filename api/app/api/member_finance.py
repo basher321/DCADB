@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..core import storage
-from ..core.auth import CurrentUser, require_user
+from ..core.auth import CurrentUser, has_permission, require_user
 from ..core.errors import AppError
 from ..core.timeutil import to_dhaka
 from ..db import get_db
@@ -17,7 +17,6 @@ from ..services import payment_service as svc, receipt_pdf
 
 router = APIRouter(prefix="/v1/me", tags=["member finance"])
 RECEIPT_RE = re.compile(r"^RCPT-[0-9]{4}-[0-9]{5,}$")
-FINANCE_ROLES = ("finance", "admin", "super_admin")
 METHOD_LABEL = {"sslcommerz": "Online (SSLCommerz)", "bkash_manual": "bKash", "nagad_manual": "Nagad",
                 "rocket_manual": "Rocket", "bank_manual": "Bank transfer", "cash": "Cash"}
 
@@ -52,7 +51,7 @@ def receipt(receipt_no: str, user: CurrentUser = Depends(require_user), db: Sess
                            JOIN dcab.invoices i ON i.id = p.invoice_id JOIN dcab.users u ON u.id = i.user_id
                            LEFT JOIN dcab.members m ON m.user_id = i.user_id
                            WHERE r.receipt_no = :n"""), {"n": receipt_no}).mappings().first()
-    if r is None or (str(r["user_id"]) != user.id and user.role not in FINANCE_ROLES):
+    if r is None or (str(r["user_id"]) != user.id and not has_permission(user, "finance")):
         raise not_found
     key = r["pdf_storage_key"]
     if key is None:

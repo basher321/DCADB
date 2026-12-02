@@ -1,12 +1,12 @@
 """Admin member database and upgrade decisions (specs/backend/05_members.md contract 4).
-GET routes: admin or finance; changes: admin (super_admin always passes)."""
+GET routes: "members_view"; changes: "members_edit" (BE-18 permission areas; super_admin always passes)."""
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from ..core.auth import api_base, CurrentUser, client_ip, require_roles
+from ..core.auth import api_base, CurrentUser, client_ip, require_permission
 from ..db import get_db
 from ..schemas.applications import Division
 from ..schemas.members import (AdminChangeRequest, AdminMemberDetail, AdminMemberPage, AdminMemberPatch,
@@ -14,8 +14,8 @@ from ..schemas.members import (AdminChangeRequest, AdminMemberDetail, AdminMembe
 from ..services import member_service as members, upgrade_service
 
 router = APIRouter(prefix="/v1/admin", tags=["admin members"])
-reader = require_roles("admin", "finance")
-admin = require_roles("admin")
+reader = require_permission("members_view")
+admin = require_permission("members_edit")
 
 
 def _base(request: Request) -> str:

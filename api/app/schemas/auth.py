@@ -102,6 +102,7 @@ class UserOut(BaseModel):
     role: Role
     status: Status
     email_verified_at: datetime | None
+    permissions: list[str] = []  # BE-18 effective staff permission areas (empty for members)
 
 
 class UserResponse(BaseModel):
@@ -118,4 +119,4 @@ class MessageOut(BaseModel):
 
 def user_out(row) -> UserOut:
     """Only the UserOut fields are copied: never password_hash, failed_login_count or locked_until."""
-    return UserOut(**{k: row[k] for k in UserOut.model_fields})
+    return UserOut(**{k: row[k] for k in UserOut.model_fields if k in row})

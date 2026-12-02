@@ -1,5 +1,5 @@
 """Finance administration (specs/backend/06_finance.md contracts 6, 7, 9). Finance routes:
-require_roles("finance", "admin") (super_admin always passes); reversals: admin only."""
+require_permission("finance") (BE-18; super_admin always passes); reversals: "finance_reverse"."""
 import csv
 import io
 from datetime import date, datetime, time, timedelta
@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission
 from ..core.errors import AppError
 from ..core.numbers import dhaka_today
 from ..core.pagination import like_contains, offset
@@ -23,8 +23,8 @@ from ..services import payment_service as svc
 from ..services.audit import write_audit
 
 router = APIRouter(prefix="/v1", tags=["admin finance"])
-finance = require_roles("finance", "admin")
-admin = require_roles("admin")
+finance = require_permission("finance")
+admin = require_permission("finance_reverse")
 
 
 def _range(start: date | None, end: date | None):

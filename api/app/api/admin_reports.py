@@ -8,7 +8,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from ..core import cache
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission
 from ..core.numbers import dhaka_today
 from ..db import get_db
 from ..schemas.reports import ApplicationsReport, DivisionReport, EngagementReport, GrowthReport, RevenueReport
@@ -16,9 +16,9 @@ from ..services import report_service as rs
 from ..services.audit import write_audit
 
 router = APIRouter(prefix="/v1/admin/reports", tags=["admin reports"])
-admin = require_roles("admin")
-money_roles = require_roles("admin", "finance")
-engagement_roles = require_roles("admin", "content_editor")
+admin = require_permission("reports")
+money_roles = require_permission("finance", "reports")
+engagement_roles = require_permission("events", "reports")
 TTL = 300
 
 

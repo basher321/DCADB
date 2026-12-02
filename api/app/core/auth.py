@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from .errors import AppError
+from .permissions import effective
 from .security import looks_like_token, token_hash
 
 # --- settings (names only are ever printed, never values) ---------------------------------------------------
@@ -100,14 +101,16 @@ class CurrentUser(BaseModel):
     status: str
     email_verified_at: datetime | None
     session_id: str
+    permissions: list[str] = []  # BE-18 effective staff permission areas
 
 
 def optional_user(db: Session = Depends(get_db), dcab_session: str | None = Cookie(None)) -> CurrentUser | None:
     if not looks_like_token(dcab_session):
         return None
     row = db.execute(text("""SELECT s.id AS session_id, s.last_seen_at, u.id, u.email, u.full_name, u.phone,
-                                    u.role, u.status, u.email_verified_at
+                                    u.role, u.status, u.email_verified_at, sp.grants, sp.denies
                              FROM dcab.user_sessions s JOIN dcab.users u ON u.id = s.user_id
+                             LEFT JOIN dcab.staff_permissions sp ON sp.user_id = u.id
                              WHERE s.token_hash = :h AND s.revoked_at IS NULL AND s.expires_at > now()"""),
                      {"h": token_hash(dcab_session)}).mappings().first()
     if row is None or row["status"] != "active":
@@ -116,9 +119,17 @@ def optional_user(db: Session = Depends(get_db), dcab_session: str | None = Cook
         db.execute(text("UPDATE dcab.user_sessions SET last_seen_at = now() WHERE id = :id"),
                    {"id": row["session_id"]})
         db.commit()
-    data = {k: v for k, v in row.items() if k != "last_seen_at"}
+    data = {k: v for k, v in row.items() if k not in ("last_seen_at", "grants", "denies")}
+    data["permissions"] = effective(row["role"], row["grants"], row["denies"])
     data["id"], data["session_id"] = str(data["id"]), str(data["session_id"])
     return CurrentUser(**data)
+
+
+def permissions_of(db: Session, user_id, role: str) -> list[str]:
+    """Effective permission areas of one account (BE-18), for answers that are not built from a session."""
+    row = db.execute(text("SELECT grants, denies FROM dcab.staff_permissions WHERE user_id = :u"),
+                     {"u": str(user_id)}).mappings().first()
+    return effective(role, row and row["grants"], row and row["denies"])
 
 
 def require_user(user: CurrentUser | None = Depends(optional_user)) -> CurrentUser:
@@ -135,6 +146,20 @@ def require_roles(*roles: str):
     require_roles() with no roles means super_admin only."""
     def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if user.role != "super_admin" and user.role not in roles:
+            raise AppError("forbidden", "You do not have access to this.", 403)
+        return user
+    return check
+
+
+def has_permission(user: CurrentUser | None, *keys: str) -> bool:
+    """True when the user has at least one of these areas (BE-18). Super admin has every area."""
+    return user is not None and (user.role == "super_admin" or any(k in user.permissions for k in keys))
+
+
+def require_permission(*keys: str):
+    """The signed-in user must have at least one of these permission areas (BE-18); super_admin always passes."""
+    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+        if not has_permission(user, *keys):
             raise AppError("forbidden", "You do not have access to this.", 403)
         return user
     return check

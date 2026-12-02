@@ -677,3 +677,10 @@ header{display:flex}
   .mv-backm{display:grid}
   .mv-m{max-width:88%}
 }
+/* BE-18 staff permissions panel on Users and staff */
+.perm{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.perm-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 18px}
+.perm-list label{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:var(--s);border:1px solid var(--line);font-size:14px;cursor:pointer}
+.perm-list input{margin-top:3px;flex:none}
+.perm-list em{color:var(--mute);font-style:normal;font-size:12px}
+.perm-list label.perm-changed{border-color:var(--am);background:#fff8ec}

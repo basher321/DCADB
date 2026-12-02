@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..core.auth import CurrentUser, PUBLIC_BASE_URL, now
 from ..core.errors import AppError
+from ..core.permissions import AREAS, STAFF_ROLES, defaults, effective, split
 from ..core.pagination import like_contains, offset
 from ..core.security import hash_password, new_token, token_hash
 from ..schemas.admin_users import USER_ADMIN_COLUMNS
@@ -138,11 +139,65 @@ def change_role(db: Session, *, actor: CurrentUser, target_id, role: str, ip):
     if target["role"] in HIGH_ROLES or role in HIGH_ROLES:
         _require_super_admin(actor_row)
     db.execute(text("UPDATE dcab.users SET role = :r WHERE id = :id"), {"r": role, "id": target_id})
+    # BE-18: a role change resets the person's permission list to the new role's defaults
+    reset = db.execute(text("""UPDATE dcab.staff_permissions SET grants = '{}', denies = '{}', updated_by = :a
+                               WHERE user_id = :id AND (grants <> '{}' OR denies <> '{}')"""),
+                       {"a": actor.id, "id": target_id}).rowcount
+    details = {"from": target["role"], "to": role}
+    if reset:
+        details["permissions_reset"] = True
     write_audit(db, "user.role_changed", f"Role changed from {target['role']} to {role}", actor.id,
-                actor_row["role"] if actor_row else actor.role, ip,
-                details={"from": target["role"], "to": role}, entity_id=target_id)
+                actor_row["role"] if actor_row else actor.role, ip, details=details, entity_id=target_id)
     db.commit()
     return get_user(db, target_id)
+
+
+# --- permissions (BE-18, specs/backend/18_staff_permissions.md) --------------------------------------------------
+
+def _permissions_out(user_id, role: str, grants, denies) -> dict:
+    base, have = defaults(role), set(effective(role, grants, denies))
+    return {"user_id": user_id, "role": role, "editable": role in STAFF_ROLES,
+            "items": [{"key": k, "label": label, "default": k in base, "allowed": k in have}
+                      for k, (label, _) in AREAS.items()]}
+
+
+def get_permissions(db: Session, user_id) -> dict:
+    row = db.execute(text("""SELECT u.id, u.role, sp.grants, sp.denies FROM dcab.users u
+                             LEFT JOIN dcab.staff_permissions sp ON sp.user_id = u.id WHERE u.id = :id"""),
+                     {"id": user_id}).mappings().first()
+    if row is None:
+        raise AppError(*NOT_FOUND)
+    return _permissions_out(row["id"], row["role"], row["grants"], row["denies"])
+
+
+def set_permissions(db: Session, *, actor: CurrentUser, target_id, wanted, ip) -> dict:
+    """Super admin only (the route checks it; checked again on the locked actor row). Writes the person's
+    grants/denies so the effective list equals `wanted`, with one audit row, in one transaction."""
+    _not_self(actor, target_id)
+    target, actor_row, _ = _lock_people(db, target_id, actor.id)
+    _require_super_admin(actor_row)
+    if target["role"] not in STAFF_ROLES:
+        raise AppError("not_staff", "Permissions can be set only for content editors, finance staff and admins.",
+                       409, {"role": target["role"]})
+    old = db.execute(text("SELECT grants, denies FROM dcab.staff_permissions WHERE user_id = :id FOR UPDATE"),
+                     {"id": target_id}).mappings().first()
+    before = set(effective(target["role"], old and old["grants"], old and old["denies"]))
+    after = set(wanted)
+    grants, denies = split(target["role"], after)
+    if before == after:
+        return _permissions_out(target["id"], target["role"], grants, denies)
+    db.execute(text("""INSERT INTO dcab.staff_permissions (user_id, grants, denies, updated_by)
+                       VALUES (:id, CAST(:g AS text[]), CAST(:d AS text[]), :a)
+                       ON CONFLICT (user_id) DO UPDATE SET grants = EXCLUDED.grants, denies = EXCLUDED.denies,
+                                                           updated_by = EXCLUDED.updated_by"""),
+               {"id": target_id, "g": grants, "d": denies, "a": actor.id})
+    added, removed = sorted(after - before), sorted(before - after)
+    parts = ([f"added {', '.join(added)}"] if added else []) + ([f"removed {', '.join(removed)}"] if removed else [])
+    write_audit(db, "user.permissions_changed", "Permissions changed: " + "; ".join(parts), actor.id,
+                actor_row["role"], ip, details={"added": added, "removed": removed, "role": target["role"]},
+                entity_id=target_id)
+    db.commit()
+    return _permissions_out(target["id"], target["role"], grants, denies)
 
 
 # --- suspend / restore / archive / unlock --------------------------------------------------------------------------

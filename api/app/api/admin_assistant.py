@@ -5,13 +5,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission
 from ..db import get_db
 from ..schemas.assistant import AnswerIn, AnswerOut, AnswerPatch, TryIn, TryOut, UnansweredOut, UnansweredPage
 from ..services import assistant_service as svc
 
 router = APIRouter(prefix="/v1/admin/assistant", tags=["admin assistant"])
-editors = require_roles("admin", "content_editor")
+editors = require_permission("assistant")
 
 
 @router.get("/answers", response_model=list[AnswerOut], dependencies=[Depends(editors)])

@@ -1,18 +1,18 @@
 """Admin media library (specs/backend/08_website_content.md contract 2). Content staff =
-require_roles("admin", "content_editor")."""
+require_permission("content") (BE-18)."""
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission
 from ..db import get_db
 from ..schemas.content import AltIn, MediaOut, MediaPage
 from ..services import media_service
 
 router = APIRouter(prefix="/v1/admin/media", tags=["admin media"])
-staff = require_roles("admin", "content_editor")
+staff = require_permission("content")
 
 
 @router.post("", status_code=201, response_model=MediaOut)

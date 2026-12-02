@@ -1,18 +1,18 @@
 """Admin training (specs/backend/07_events_training.md contract 6). Event staff =
-require_roles("admin", "content_editor")."""
+require_permission("events") (BE-18)."""
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
-from ..core.auth import api_base, CurrentUser, client_ip, require_roles
+from ..core.auth import api_base, CurrentUser, client_ip, require_permission
 from ..db import get_db
 from ..schemas.training import AdminCourse, AdminEnrolment, CompleteIn, CourseCreate, CourseFields, NoteIn
 from ..services import event_service, training_service
 
 router = APIRouter(prefix="/v1/admin", tags=["admin training"])
-staff = require_roles("admin", "content_editor")
+staff = require_permission("events")
 
 
 def _one(db, course_id, request: Request):

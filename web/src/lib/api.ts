@@ -37,7 +37,21 @@ export type Me = {
   role: "member" | "content_editor" | "finance" | "admin" | "super_admin";
   status: "pending_verification" | "active" | "suspended" | "archived";
   email_verified_at: string | null;
+  /** BE-18 permission areas (empty for members; every area for a super admin). */
+  permissions?: Permission[];
 };
+
+export type Permission =
+  | "applications" | "members_view" | "members_edit" | "categories" | "finance" | "finance_reverse"
+  | "content" | "events" | "committees" | "messages" | "broadcasts" | "assistant" | "reports"
+  | "audit" | "site_settings" | "users";
+
+/** True when this person has at least one of these permission areas (BE-18). */
+export function can(me: Me | null | undefined, ...keys: Permission[]): boolean {
+  if (!me) return false;
+  if (me.role === "super_admin") return true;
+  return keys.some((k) => (me.permissions || []).includes(k));
+}
 
 /** The signed-in user, or null when signed out. */
 export async function getMe(): Promise<Me | null> {

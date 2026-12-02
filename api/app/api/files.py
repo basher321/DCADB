@@ -8,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..core import storage
-from ..core.auth import CurrentUser, require_user
+from ..core.auth import CurrentUser, has_permission, require_user
 from ..core.errors import AppError
 from ..db import get_db
 
@@ -23,7 +23,7 @@ def application_document(doc_id: UUID, user: CurrentUser = Depends(require_user)
                              JOIN dcab.membership_applications a ON a.id = d.application_id
                              WHERE d.id = :d"""), {"d": str(doc_id)}).mappings().first()
     not_found = AppError("not_found", "No such file.", 404)
-    if row is None or (str(row["applicant_user_id"]) != user.id and user.role not in ("admin", "super_admin")):
+    if row is None or (str(row["applicant_user_id"]) != user.id and not has_permission(user, "applications")):
         raise not_found
     try:
         path = storage.path_for(row["storage_key"])

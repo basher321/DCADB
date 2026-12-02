@@ -1,21 +1,21 @@
 """Routes /v1/admin/users and /v1/admin/staff (specs/backend/03_staff_audit.md; host adaptation of
-/api/v1/admin). Every route needs require_roles("admin"); super_admin always passes."""
+/api/v1/admin). Every route needs require_permission("users"); super_admin always passes."""
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission, require_roles
 from ..db import get_db
-from ..schemas.admin_users import (InviteIn, ReasonIn, RoleIn, UserAdminOut, UserDetail, UserList,
-                                   user_admin_out)
+from ..schemas.admin_users import (InviteIn, PermissionsIn, PermissionsOut, ReasonIn, RoleIn, UserAdminOut,
+                                   UserDetail, UserList, user_admin_out)
 from ..schemas.audit import audit_item
 from ..schemas.auth import Role, Status
 from ..services import staff_service
 
-router = APIRouter(prefix="/v1/admin", tags=["admin users"], dependencies=[Depends(require_roles("admin"))])
-admin = require_roles("admin")
+router = APIRouter(prefix="/v1/admin", tags=["admin users"], dependencies=[Depends(require_permission("users"))])
+admin = require_permission("users")
 
 
 @router.get("/users", response_model=UserList)
@@ -44,6 +44,22 @@ def change_role(user_id: UUID, body: RoleIn, request: Request, user: CurrentUser
                 db: Session = Depends(get_db)):
     return user_admin_out(staff_service.change_role(db, actor=user, target_id=user_id, role=body.role,
                                                     ip=client_ip(request)))
+
+
+super_admin = require_roles()  # require_roles() with no roles = super admin only
+
+
+@router.get("/users/{user_id}/permissions", response_model=PermissionsOut, dependencies=[Depends(super_admin)])
+def get_permissions(user_id: UUID, db: Session = Depends(get_db)):
+    """BE-18: one person's permission areas (role defaults and the effective list)."""
+    return staff_service.get_permissions(db, user_id)
+
+
+@router.put("/users/{user_id}/permissions", response_model=PermissionsOut)
+def set_permissions(user_id: UUID, body: PermissionsIn, request: Request, user: CurrentUser = Depends(super_admin),
+                    db: Session = Depends(get_db)):
+    return staff_service.set_permissions(db, actor=user, target_id=user_id, wanted=body.permissions,
+                                         ip=client_ip(request))
 
 
 def _status_route(action: Literal["suspend", "restore", "archive"]):

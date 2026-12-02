@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, require_roles
+from ..core.auth import CurrentUser, require_permission
 from ..db import get_db
 from ..schemas.content import (GalleryAdmin, GalleryCreate, GalleryFields, OrderIn, PageAdmin, PageCreate,
                                PageFields, PartnerAdmin, PartnerCreate, PartnerFields, PartnerOrgAdmin,
@@ -17,7 +17,7 @@ from ..services import (gallery_service, page_service, partner_service, post_ser
                         slide_service)
 
 router = APIRouter(prefix="/v1/admin", tags=["admin content"])
-staff = require_roles("admin", "content_editor")
+staff = require_permission("content")
 Staff = Depends(staff)
 
 

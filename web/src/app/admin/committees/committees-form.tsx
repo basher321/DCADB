@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "@/components/toast";
-import { API_URL, api, getMe, type Me } from "@/lib/api";
+import { API_URL, api, can, getMe, type Me } from "@/lib/api";
 
 type Person = {
   id: string;
@@ -38,7 +38,6 @@ const LABEL = { ...Object.fromEntries(POSITIONS), ...OTHER } as Record<string, s
 const RANK = Object.fromEntries([...POSITIONS, ["convener"], ["member"]].map(([k], i) => [k, i])) as Record<string, number>;
 const KINDS = { central: "Executive (central) committee", sub: "Sub committee", divisional: "Divisional committee" } as const;
 const DIVISIONS = ["dhaka", "chattogram", "rajshahi", "khulna", "barishal", "sylhet", "rangpur", "mymensingh"];
-const STAFF: Me["role"][] = ["admin", "super_admin", "content_editor"];
 const full = (u: string | null) => (!u ? "" : u.startsWith("/") ? `${API_URL}${u}` : u);
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" });
 
@@ -280,7 +279,7 @@ export function CommitteesForm() {
   }, []);
 
   useEffect(() => {
-    if (me && STAFF.includes(me.role)) loadList();
+    if (can(me, "committees")) loadList();
   }, [me, loadList]);
   useEffect(() => {
     if (!sel) return;
@@ -294,10 +293,10 @@ export function CommitteesForm() {
   }, [sel, version]);
 
   if (me === undefined) return <div className="card">Loading…</div>;
-  if (!me || !STAFF.includes(me.role))
+  if (!me || !can(me, "committees"))
     return (
       <div className="card">
-        {me ? "This page is for admins and content editors." : "Please sign in with a staff account."}{" "}
+        {me ? "You do not have access to committees." : "Please sign in with a staff account."}{" "}
         {!me && <Link href="/staff?next=/admin/committees">Sign in</Link>}
       </div>
     );

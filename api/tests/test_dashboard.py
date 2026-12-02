@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core import cache
+from app.core.permissions import defaults
 from app.core.timeutil import DHAKA
 from app.services import dashboard_service
 
@@ -64,7 +65,7 @@ def test_revenue_this_month_is_posted_minus_reversed(db):
     _post(db, 99900, datetime(2031, 5, 31, 23, tzinfo=DHAKA))  # last month
     db.execute(text("""INSERT INTO dcab.refunds (payment_id, amount_poisha, reason, method, approved_by, approved_at)
                        VALUES (:p, 50000, 'refund test', 'cash', :u, '2031-06-10 12:00+06')"""), {"p": a, "u": staff})
-    money = dashboard_service.build(db, "finance", today)["money"]
+    money = dashboard_service.build(db, dashboard_service.sections(defaults("finance")), today)["money"]
     assert money["month"] == "2031-06"
     m = money["revenue_this_month"]
     assert (m["received_poisha"], m["reversed_poisha"], m["net_poisha"]) == (420000, 50000, 370000)
@@ -76,9 +77,9 @@ def test_revenue_this_month_is_posted_minus_reversed(db):
 
 def test_members_section_counts(db, make_member):
     today = date(2098, 1, 1)  # no sample member ends near this day
-    before = dashboard_service.build(db, "admin", today)["members"]
+    before = dashboard_service.build(db, dashboard_service.sections(defaults("admin")), today)["members"]
     make_member("general", valid_until=date(2098, 1, 20))
-    after = dashboard_service.build(db, "admin", today)["members"]
+    after = dashboard_service.build(db, dashboard_service.sections(defaults("admin")), today)["members"]
     assert after["active_members"] - before["active_members"] == 1
     assert after["expiring_in_30_days"] - before["expiring_in_30_days"] == 1
     assert set(after["pending_applications"]) == {"submitted", "payment_pending", "under_review", "total"}

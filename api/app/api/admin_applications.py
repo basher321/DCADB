@@ -1,18 +1,18 @@
-"""Admin routes /v1/admin/applications (specs/backend/04_applications.md). require_roles("admin")."""
+"""Admin routes /v1/admin/applications (specs/backend/04_applications.md). require_permission("applications")."""
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission
 from ..db import get_db
 from ..schemas.applications import (AdminApplicationOut, AppStatus, ApproveIn, ApproveOut, NoteIn, QueuePage,
                                     ReviewIn)
 from ..services import application_service, approval_service as svc
 
 router = APIRouter(prefix="/v1/admin/applications", tags=["admin applications"],
-                   dependencies=[Depends(require_roles("admin"))])
-admin = require_roles("admin")
+                   dependencies=[Depends(require_permission("applications"))])
+admin = require_permission("applications")
 
 
 def _detail(db, application_id):

@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Users and staff", robots: { index: f
 export default function Page() {
   return (
     <>
-      <PageHead title="Users and staff" sub="Invite staff and choose each person's role. Only a super admin can make someone an admin or a super admin." />
+      <PageHead title="Users and staff" sub="Invite staff and choose each person's role. Only a super admin can make someone an admin or a super admin, and only a super admin sets each person's permissions." />
       <UsersForm />
     </>
   );

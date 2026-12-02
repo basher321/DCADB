@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..core.auth import require_roles
+from ..core.auth import require_permission
 from ..core.errors import AppError
 from ..core.pagination import decode_cursor, encode_cursor, like_prefix
 from ..core.timeutil import DHAKA
@@ -15,7 +15,7 @@ from ..db import get_db
 from ..schemas.audit import AUDIT_SELECT, AuditItem, AuditPage, audit_item
 
 router = APIRouter(prefix="/v1/admin/audit-logs", tags=["admin audit"],
-                   dependencies=[Depends(require_roles("admin"))])
+                   dependencies=[Depends(require_permission("audit"))])
 
 
 def _query(db: Session, *, limit: int, action=None, entity_type=None, entity_id=None, actor_user_id=None,

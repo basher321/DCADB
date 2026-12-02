@@ -39,6 +39,34 @@ class RoleIn(_In):
     role: Role
 
 
+PermissionKey = Literal["applications", "members_view", "members_edit", "categories", "finance", "finance_reverse",
+                        "content", "events", "committees", "messages", "broadcasts", "assistant", "reports",
+                        "audit", "site_settings", "users"]
+
+
+class PermissionsIn(_In):
+    """BE-18: the full wanted list of areas for one staff person."""
+    permissions: list[PermissionKey]
+
+
+class PermissionItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: PermissionKey
+    label: str
+    default: bool
+    allowed: bool
+
+
+class PermissionsOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    role: Role
+    editable: bool
+    items: list[PermissionItem]
+
+
 class ReasonIn(_In):
     reason: str
 

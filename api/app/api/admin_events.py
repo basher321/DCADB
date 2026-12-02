@@ -1,6 +1,6 @@
 """Admin events: CRUD, covers, publish/complete/cancel, registrations, CSV, promote, check-in and
 attendance certificates (specs/backend/07_events_training.md contracts 5 and 6). Event staff =
-require_roles("admin", "content_editor"); super_admin always passes."""
+require_permission("events") (BE-18); super_admin always passes."""
 import csv
 import io
 from typing import Literal
@@ -11,7 +11,7 @@ from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..core.auth import api_base, CurrentUser, client_ip, require_roles
+from ..core.auth import api_base, CurrentUser, client_ip, require_permission
 from ..core.pagination import like_contains, offset
 from ..db import get_db
 from ..schemas.certificates import IssueOut
@@ -21,7 +21,7 @@ from ..services import certificate_service, checkin_service, event_service, regi
 from ..services.audit import write_audit
 
 router = APIRouter(prefix="/v1/admin", tags=["admin events"])
-staff = require_roles("admin", "content_editor")
+staff = require_permission("events")
 
 
 def _base(request: Request) -> str:

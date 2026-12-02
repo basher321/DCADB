@@ -20,7 +20,7 @@ def test_login_sets_httponly_cookie_and_creates_session(client, db, make_user):
     s = db.execute(text("SELECT user_id, ip, user_agent, revoked_at FROM dcab.user_sessions WHERE token_hash = :h"),
                    {"h": token_hash(token)}).one()
     assert str(s.user_id) == uid and s.revoked_at is None and str(s.ip) == "203.0.113.9"
-    assert set(r.json()["user"]) == {"id", "email", "full_name", "phone", "role", "status", "email_verified_at"}
+    assert set(r.json()["user"]) == {"id", "email", "full_name", "phone", "role", "status", "email_verified_at", "permissions"}
     for hidden in ("password_hash", "failed_login_count", "locked_until", "$argon2id$", token):
         assert hidden not in r.text
     u = db.execute(text("SELECT failed_login_count, last_login_at FROM dcab.users WHERE id = :u"), {"u": uid}).one()

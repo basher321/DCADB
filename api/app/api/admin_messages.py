@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission
 from ..core.errors import AppError
 from ..core.pagination import like_contains, offset
 from ..db import get_db
@@ -19,8 +19,8 @@ from ..services.outbox_sender import mask_email
 from ..integrations.sms import mask_phone
 
 router = APIRouter(prefix="/v1/admin", tags=["admin messages"])
-admin = require_roles("admin")
-staff = require_roles("admin", "content_editor")
+admin = require_permission("broadcasts")
+staff = require_permission("messages")
 
 
 # --- broadcasts -----------------------------------------------------------------------------------------------------

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, File, Request, UploadFile
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..core.auth import CurrentUser, client_ip, require_roles
+from ..core.auth import CurrentUser, client_ip, require_permission
 from ..db import get_db
 from ..schemas.committees import (CommitteeAdmin, CommitteeCreate, CommitteeFields, CommitteeOrderIn, DissolveIn,
                                   EndIn, PersonAdmin, PersonCreate, PersonFields, PlaceholderPositions)
@@ -14,7 +14,7 @@ from ..services import committee_service as svc
 from ..services import settings_service
 
 router = APIRouter(prefix="/v1/admin", tags=["admin committees"])
-Staff = Depends(require_roles("admin", "content_editor"))
+Staff = Depends(require_permission("committees"))
 
 
 @router.post("/committees", status_code=201, response_model=CommitteeAdmin)

@@ -7,7 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from ..core import ratelimit
-from ..core.auth import (CurrentUser, clear_session_cookie, client_ip, optional_user, require_user,
+from ..core.auth import (CurrentUser, clear_session_cookie, client_ip, optional_user, permissions_of, require_user,
                          set_session_cookie)
 from ..db import get_db
 from ..schemas.auth import (ChangeIn, ForgotIn, LoginIn, MessageOut, RegisterIn, ResetIn, SetupIn, UserResponse,
@@ -46,7 +46,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     user, token = auth_service.login(db, email=body.email, password=body.password, ip=ip,
                                      user_agent=request.headers.get("user-agent"))
     set_session_cookie(response, token)
-    return {"user": user_out(user)}
+    return {"user": user_out({**user, "permissions": permissions_of(db, user["id"], user["role"])})}
 
 
 @router.get("/setup")
@@ -63,7 +63,7 @@ def setup(body: SetupIn, request: Request, response: Response, db: Session = Dep
     user, token = auth_service.login(db, email=body.email, password=body.password, ip=ip,
                                      user_agent=request.headers.get("user-agent"))
     set_session_cookie(response, token)
-    return {"user": user_out(user)}
+    return {"user": user_out({**user, "permissions": permissions_of(db, user["id"], user["role"])})}
 
 
 @router.post("/logout", response_model=MessageOut)
