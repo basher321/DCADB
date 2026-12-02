@@ -37,8 +37,9 @@ TOPICS: dict[str, tuple[str, str, list[str]]] = {
                      ["publication", "journal", "magazine", "report", "newsletter", "প্রকাশনা", "জার্নাল"]),
     "partners": ("Partners", "partners and sponsors of DCAB",
                  ["partner", "sponsor", "অংশীদার", "স্পনসর"]),
-    "directory": ("Member directory", "finding members of DCAB, the member list, a member's name or company",
-                  ["directory", "find", "search", "who", "ডিরেক্টরি", "খুঁজ"]),
+    "directory": ("Member directory", "how many members DCAB has, the member list, finding a member by name or company",
+                  ["directory", "find", "search", "who", "member$", "members$", "many", "count", "total",
+                   "ডিরেক্টরি", "খুঁজ", "সদস্য$", "সদস্যরা$", "সদস্যদের$", "কতজন"]),
     # BE-19 website information
     "organizations": ("CAB and BITPFC", "the partner organizations Cloud Association of Bangladesh (CAB) and "
                       "Bangladesh ICT Professional Friends Club (BITPFC)",
@@ -63,7 +64,10 @@ DOC_LABELS = {"photo": "Photo", "national_id": "National ID", "passport": "Passp
 DIRECTORY_STOP = {"find", "search", "who", "is", "the", "a", "an", "of", "in", "at", "from", "for", "me", "please",
                   "show", "directory", "member", "members", "any", "named", "called", "list", "there", "dcab",
                   "about", "with", "and", "works", "work", "working", "someone", "somebody", "anyone", "person",
-                  "people", "can", "you", "are", "does", "ডিরেক্টরি", "সদস্য"}
+                  "people", "can", "you", "are", "does", "ডিরেক্টরি", "সদস্য", "how", "many", "right", "now",
+                  "total", "count", "give", "all", "what", "current", "currently", "today", "active", "has",
+                  "have", "number", "your", "its", "our", "আছে", "আছেন", "কত", "কতজন", "মোট", "তালিকা", "দিন",
+                  "এখন", "বর্তমানে", "কি", "কী", "সদস্যরা", "সদস্যদের"}
 MAX_CARDS = 6
 
 
@@ -237,7 +241,8 @@ def partners(db: Session, base: str, query: str = "") -> tuple[str, list]:
 def directory_query(question: str) -> str:
     from .assistant_service import words
     kws = TOPICS["directory"][2]
-    rest = [w for w in words(question) if w not in DIRECTORY_STOP and not any(w.startswith(k) for k in kws)
+    from .assistant_service import matches
+    rest = [w for w in words(question) if w not in DIRECTORY_STOP and not any(matches(k, w) for k in kws)
             and len(w) >= 3]
     return " ".join(rest)[:60]
 
@@ -268,7 +273,9 @@ def directory(db: Session, base: str, query: str = "") -> tuple[str, list]:
         return answer, [_text(answer), _cards(cards), _actions(_more("directory"))]
     by = db.execute(text("""SELECT category_name, count(*) AS n FROM dcab.member_directory_v
                             GROUP BY category_name ORDER BY count(*) DESC, category_name""")).mappings().all()
-    answer = (f"The member directory lists {total} members"
+    # the same count as "Verified members" on the home page: every active member (counts only)
+    active = db.execute(text("SELECT count(*) FROM dcab.members WHERE status = 'active'")).scalar_one()
+    answer = (f"DCAB has {active} active members. The public member directory lists {total} of them"
               + (": " + "; ".join(f"{r['category_name']}: {r['n']}" for r in by) if by else "")
               + ". Ask me to find a member by name, organization, profession or city.")
     cards = [{"title": r["category_name"], "badge": str(r["n"]), "href": "/directory"} for r in by]

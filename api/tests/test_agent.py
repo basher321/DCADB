@@ -56,7 +56,7 @@ def test_events_training_publications_partners_topics(client, db):
 def test_directory_counts_and_search(client, db):
     total = db.execute(text("SELECT count(*) FROM dcab.member_directory_v")).scalar_one()
     body = ask(client, "member directory")
-    assert body["topic"] == "Member directory" and f"lists {total} members" in body["answer"]
+    assert body["topic"] == "Member directory" and f"lists {total} of them" in body["answer"]
     row = db.execute(text("SELECT full_name FROM dcab.member_directory_v ORDER BY full_name LIMIT 1")).first()
     if row:
         last = row[0].split()[-1]

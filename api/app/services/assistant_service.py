@@ -33,8 +33,14 @@ def words(question: str) -> list[str]:
     return WORD.findall(normalise(question))
 
 
+def matches(keyword: str, word: str) -> bool:
+    """Prefix match; a built-in keyword ending in "$" matches only the whole word ("members$" is not
+    "membership"). Staff keywords never contain "$" (schemas.assistant.KEYWORD)."""
+    return word == keyword[:-1] if keyword.endswith("$") else word.startswith(keyword)
+
+
 def score(keywords: list[str], ws: list[str]) -> int:
-    return sum(1 for k in keywords if any(w.startswith(k) for w in ws))
+    return sum(1 for k in keywords if any(matches(k, w) for w in ws))
 
 
 def active_answers(db: Session) -> list[dict]:

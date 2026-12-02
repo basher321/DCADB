@@ -91,6 +91,22 @@ def test_contact_from_settings(client, signed_in):
     assert body["topic"] == "Contact" and "agent-test@dcaban.org" in body["answer"]
 
 
+@pytest.mark.parametrize("q", ["how many members right now", "how many members are right now",
+                               "give me the list of members", "কতজন সদস্য আছে"])
+def test_member_count_questions_answer_from_the_database(client, db, q):
+    active = db.execute(text("SELECT count(*) FROM dcab.members WHERE status = 'active'")).scalar_one()
+    body = ask(client, q)
+    assert body["topic"] == "Member directory" and f"DCAB has {active} active members" in body["answer"]
+
+
+@pytest.mark.parametrize("q,topic", [("membership fees", "Membership types and fees"),
+                                     ("how to apply for membership", "How to apply"),
+                                     ("how many events are coming", "Events")])
+def test_member_words_do_not_steal_other_topics(client, db, monkeypatch, q, topic):
+    monkeypatch.setattr(assistant_service, "active_answers", lambda db: [])  # built-in topics only
+    assert ask(client, q)["topic"] == topic
+
+
 def test_out_of_scope_keeps_the_short_message(client, db, monkeypatch):
     monkeypatch.setattr(llm_service, "providers", lambda db, require_enabled=True: [])
     body = ask(client, "what is the weather in paris today")
