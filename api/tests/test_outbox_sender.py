@@ -219,8 +219,18 @@ def test_sms_log_mode_marks_sent_and_logs_masked_number(db, monkeypatch, caplog)
     assert "+8801712345678" not in caplog.text and "RCPT-TEST-SECRETTEXT" not in caplog.text
 
 
-def test_missing_template_fails_at_once(db, smtp, redirect):
+def test_missing_template_fails_at_once(db, smtp, redirect, monkeypatch):
+    monkeypatch.setattr(outbox_sender, "EMAIL_TEMPLATES_ALLOWED", outbox_sender.EMAIL_TEMPLATES_ALLOWED + ("no.such_template",))
     mid, _ = _queue(db, template="no.such_template")
     outbox_sender.run_once(db, only_ids=[mid])
     row = _row(db, mid)
     assert row["status"] == "failed" and row["last_error"] == "template missing: no.such_template"
+
+
+def test_automatic_member_emails_cancelled_staff_and_requested_emails_sent(db, smtp, redirect):
+    auto = [_queue(db, template=t)[0] for t in ("payment.receipt", "application.approved", "event.updated")]
+    kept = [_queue(db, template=t)[0] for t in ("broadcast.general", "contact.reply")]
+    counts = outbox_sender.run_once(db, only_ids=auto + kept)
+    assert counts["cancelled"] == 3 and counts["sent"] == 2 and len(smtp.sent) == 2
+    assert {(_row(db, i)["status"], _row(db, i)["last_error"]) for i in auto} == {("cancelled", outbox_sender.AUTO_EMAIL_OFF)}
+    assert {_row(db, i)["status"] for i in kept} == {"sent"}

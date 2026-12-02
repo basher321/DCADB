@@ -140,7 +140,7 @@ export function AdminDashboard() {
   return (
     <>
       {error && <p className="err">{error}</p>}
-      {(me.role === "super_admin" || can(me, "categories", "events", "content", "users")) && (
+      {(me.role === "super_admin" || can(me, "categories", "events", "content", "users", "broadcasts")) && (
         <p style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 8 }}>
           {me.role === "super_admin" && (
             <Link className="btn ghost" href="/admin/settings">
@@ -155,6 +155,11 @@ export function AdminDashboard() {
           {can(me, "users") && (
             <Link className="btn ghost" href="/admin/users">
               Users and staff: invite staff, choose roles and permissions
+            </Link>
+          )}
+          {can(me, "broadcasts") && (
+            <Link className="btn ghost" href="/admin/bulk-email">
+              Bulk email: send one email to many members
             </Link>
           )}
         </p>

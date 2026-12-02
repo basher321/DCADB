@@ -24,6 +24,12 @@ SAMPLE_DOMAINS = ("@example.test", "@test.invalid")
 BACKOFF_MINUTES = (1, 5, 15, 60, 240)
 MAX_ATTEMPTS = 10
 LEASE_MINUTES = 10
+# Owner decision (2026-12-02): no automatic emails to members. Email goes out only when a person asks for it
+# (verify email, reset password) or when staff send it (bulk email by admin/super admin, staff invite by a
+# super admin, a contact reply). Every other queued email is cancelled; the portal notification still shows.
+EMAIL_TEMPLATES_ALLOWED = ("broadcast.general", "auth.verify_email", "auth.reset_password", "auth.staff_invite",
+                           "contact.reply")
+AUTO_EMAIL_OFF = "automatic email turned off"
 
 
 def mask_email(address: str) -> str:
@@ -137,6 +143,10 @@ def run_once(db: Session, limit: int = 50, only_ids: list | None = None) -> dict
                 continue
             if _opted_out(db, row):
                 _cancel(db, row, "opted out")
+                counts["cancelled"] += 1
+                continue
+            if row["channel"] == "email" and (row["template"] or "broadcast.general") not in EMAIL_TEMPLATES_ALLOWED:
+                _cancel(db, row, AUTO_EMAIL_OFF)
                 counts["cancelled"] += 1
                 continue
             try:
