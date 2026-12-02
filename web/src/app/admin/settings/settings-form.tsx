@@ -17,6 +17,13 @@ type Setting = {
 type SiteRow = { key: string; value: unknown };
 type SlideRow = { id: string; media_url: string | null; alt_text: string; link_url: string | null; display_order: number; is_active: boolean };
 
+const WEBMAIL = "https://webmail.dcaban.org";
+const webmail = (
+  <a className="btn ghost" href={WEBMAIL} target="_blank" rel="noopener">
+    Open webmail
+  </a>
+);
+
 const TABS = ["Brand", "Home banners", "Signature", "Payments", "Mail", "AI assistant"] as const;
 type Tab = (typeof TABS)[number];
 
@@ -440,6 +447,13 @@ export function SettingsForm() {
         Please <a href="/staff?next=/admin/settings">sign in</a> as a super admin.
       </div>
     );
+  if (me.role === "admin")
+    return (
+      <div className="card">
+        <p>Only a super admin can change these settings. Send and read DCAB email in webmail with your mailbox address and password.</p>
+        {webmail}
+      </div>
+    );
   if (me.role !== "super_admin") return <div className="card">Only a super admin can change these settings.</div>;
 
   const saved = (r: Partial<Setting> & { key: string }) =>
@@ -482,6 +496,13 @@ export function SettingsForm() {
             </button>
           }
         />
+      )}
+      {tab === "Mail" && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <h3>Webmail</h3>
+          <p className="mute">Send and read DCAB email with your mailbox address and password.</p>
+          {webmail}
+        </div>
       )}
       {tab === "AI assistant" && (
         <GroupCard
