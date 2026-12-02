@@ -14,9 +14,7 @@ import { api } from "@/lib/api";
 // BE-19 (specs/backend/19_agent_site_and_commands.md): website information too; a signed-in super admin's
 // commands are carried out by the API with their own session, each change only after they press Confirm.
 const FALLBACK = "Sorry, the assistant is not available right now. Please use the Contact page.";
-const GREETING =
-  "Hi! I can tell you about DCAB, its leadership, committees, membership types and fees, the member directory, events, training, publications, partners, news and notices, CAB and BITPFC and how to contact us, and help you apply for membership right here.";
-const STARTERS = ["Membership fees", "How to apply", "Upcoming events", "Leadership"];
+const GREETING = "Hi! Ask me anything about DCAB.";
 
 type Action = { label: string; kind: "link" | "ask" | "apply"; value: string };
 type Card = { title: string; subtitle?: string | null; body?: string | null; image?: string | null; href?: string | null; badge?: string | null; action?: Action | null };
@@ -65,7 +63,7 @@ export function Chat() {
   const [tab, setTab] = useState<"ai" | "chats">("ai");
   const [unread, setUnread] = useState(0);
   const onUnread = useCallback((n: number) => setUnread(n), []);
-  const [msgs, setMsgs] = useState<Msg[]>([{ u: false, blocks: [{ type: "text", text: GREETING }], suggestions: STARTERS }]);
+  const [msgs, setMsgs] = useState<Msg[]>([{ u: false, blocks: [{ type: "text", text: GREETING }] }]);
   const [v, setV] = useState("");
   const [busy, setBusy] = useState(false);
   const [applying, setApplying] = useState<string | null>(null); // membership type code ("" = choose in the form)
