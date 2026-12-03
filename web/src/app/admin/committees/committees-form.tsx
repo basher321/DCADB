@@ -30,6 +30,7 @@ const POSITIONS: [string, string][] = [
   ["treasurer", "Treasurer"],
   ["executive_member", "Executive Member"],
   ["founding_member", "Founding Members"],
+  ["digital_marketing", "Digital Marketing"],
   ["lifetime_general_member", "Lifetime General Member"],
 ];
 /** Names for positions saved earlier that are not offered for new people. */

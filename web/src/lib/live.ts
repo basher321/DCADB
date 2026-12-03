@@ -147,6 +147,7 @@ const POSITION_ORDER: [string, string][] = [
   ["treasurer", "Treasurer"],
   ["executive_member", "Executive Member"],
   ["founding_member", "Founding Members"],
+  ["digital_marketing", "Digital Marketing"],
   ["lifetime_general_member", "Lifetime General Member"],
   ["convener", "Convener"],
   ["member", "Member"],
