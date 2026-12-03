@@ -160,7 +160,7 @@ body{overflow-x:hidden}
 .hs-slide[data-o="-1"],.hs-slide[data-o="1"]{pointer-events:auto}
 .hs-slide:not([data-o="0"]) a{pointer-events:none}
 
-.up-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;align-items:start}
+.up-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;align-items:start}
 
 .up{display:block;cursor:pointer;text-align:left;background:var(--s);border:1px solid var(--line);border-radius:16px;overflow:hidden;padding:0 0 16px;transition:transform .25s,box-shadow .25s}
 .up:hover{transform:translateY(-3px);box-shadow:0 16px 30px -20px #13294b90}
