@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApplyWizard } from "@/app/apply/wizard";
+import { PayButton } from "@/components/actions";
+import { type Io, type Mode, type Reply, STOP_WORDS, Stop, runApply, runStatus } from "@/components/chat-apply";
 import { Messenger } from "@/components/messenger";
 import { api } from "@/lib/api";
 
@@ -13,13 +15,18 @@ import { api } from "@/lib/api";
 // BE-17 (specs/backend/17_chat.md): a second tab, Chats, where signed-in people message each other.
 // BE-19 (specs/backend/19_agent_site_and_commands.md): website information too; a signed-in super admin's
 // commands are carried out by the API with their own session, each change only after they press Confirm.
+// specs/web/02_chat_apply.md: an "apply" button starts the application as a conversation (chat-apply.ts): the
+// assistant asks one question at a time, takes answers and files, reports mismatches, submits and then tells
+// the applicant the status. "Use the form instead" still opens the form above inside the chat.
 const FALLBACK = "Sorry, the assistant is not available right now. Please use the Contact page.";
 const GREETING = "Hi! Ask me anything about DCAB.";
+/** "What is my application status?" and similar questions answer from the applicant's own application. */
+const STATUS_QUESTION = /\b(my\s+application|application\s+status|status\s+of\s+(my\s+)?application|my\s+status)\b|আবেদনের\s*(অবস্থা|স্ট্যাটাস)/i;
 
-type Action = { label: string; kind: "link" | "ask" | "apply"; value: string };
+export type Action = { label: string; kind: "link" | "ask" | "apply" | "form"; value: string };
 type Card = { title: string; subtitle?: string | null; body?: string | null; image?: string | null; href?: string | null; badge?: string | null; action?: Action | null };
-type Block = {
-  type: "text" | "cards" | "actions" | "confirm" | "data";
+export type Block = {
+  type: "text" | "cards" | "actions" | "confirm" | "data" | "pay";
   title?: string | null;
   text?: string | null;
   items?: Card[] | null;
@@ -70,14 +77,78 @@ export function Chat() {
   const [decided, setDecided] = useState<Record<string, "confirmed" | "cancelled">>({}); // confirm cards by token
   const box = useRef<HTMLDivElement>(null);
   const topic = useRef<string | null>(null); // the last answer's topic: a follow-up question continues it
+  // The application conversation (chat-apply.ts): while it runs, typed answers, chips and files go to it.
+  const [guide, setGuide] = useState(false);
+  const [want, setWant] = useState<Mode | null>(null); // what the open question expects
+  const pending = useRef<{ resolve: (r: Reply) => void; reject: (e: Error) => void; mode: Mode } | null>(null);
+  const working = busy || (guide && want === null);
 
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [msgs, busy]);
+  }, [msgs, busy, want]);
+
+  const blocksOf = (b: string | Block[]): Block[] => (typeof b === "string" ? [{ type: "text", text: b }] : b);
+  const io: Io = {
+    say: (b) => setMsgs((m) => [...m, { u: false, blocks: blocksOf(b) }]),
+    ask: (b, o = {}) =>
+      new Promise<Reply>((resolve, reject) => {
+        setMsgs((m) => [...m, { u: false, blocks: blocksOf(b), suggestions: o.choices }]);
+        pending.current = { resolve, reject, mode: o.mode || "text" };
+        setWant(o.mode || "text");
+      }),
+  };
+
+  // Hand the applicant's answer to the open question; "stop" ends the conversation.
+  const answer = (text: string, file?: File): boolean => {
+    const p = pending.current;
+    if (!p) return false;
+    pending.current = null;
+    setWant(null);
+    setV("");
+    const shown = p.mode === "password" ? "•".repeat(Math.min(Math.max(text.length, 6), 12)) : file ? `📎 ${file.name}` : text;
+    setMsgs((m) => [...m, { u: true, t: shown }]);
+    if (STOP_WORDS.test(text.trim())) p.reject(new Stop());
+    else p.resolve({ text, file });
+    return true;
+  };
+
+  const startGuide = (run: (io: Io) => Promise<void>) => {
+    if (guide) return;
+    setGuide(true);
+    run(io)
+      .catch((e) =>
+        io.say(
+          e instanceof Stop
+            ? "OK, I stopped. Anything you saved stays as a draft. Tap Apply any time to continue."
+            : `Sorry, something went wrong: ${e instanceof Error ? e.message : "please try again"}. Your saved answers are kept.`,
+        ),
+      )
+      .finally(() => {
+        pending.current = null;
+        setWant(null);
+        setGuide(false);
+      });
+  };
+
+  const stopGuide = () => {
+    const p = pending.current;
+    pending.current = null;
+    setWant(null);
+    p?.reject(new Stop());
+  };
 
   const ask = (raw: string) => {
+    if (pending.current) {
+      if (pending.current.mode === "password" ? raw : raw.trim()) answer(pending.current.mode === "password" ? raw : raw.trim().slice(0, 500));
+      return;
+    }
     const q = raw.trim().slice(0, 500);
-    if (!q || busy) return;
+    if (!q || busy || guide) return;
+    if (STATUS_QUESTION.test(q)) {
+      setMsgs((m) => [...m, { u: true, t: q }]);
+      setV("");
+      return startGuide(runStatus);
+    }
     setMsgs((m) => [...m, { u: true, t: q }]);
     setV("");
     setBusy(true);
@@ -104,9 +175,18 @@ export function Chat() {
 
   const act = (a: Action) => {
     if (a.kind === "ask") return ask(a.value);
-    if (a.kind === "apply") {
-      setMsgs((m) => [...m, { u: true, t: a.label }]);
+    if (a.kind === "form") {
+      stopGuide();
       return setApplying(a.value);
+    }
+    if (a.kind === "apply") {
+      if (guide) return;
+      setMsgs((m) => [
+        ...m,
+        { u: true, t: a.label },
+        { u: false, blocks: [{ type: "actions", actions: [{ label: "Use the form instead", kind: "form", value: a.value }] }] },
+      ]);
+      return startGuide((io) => runApply(io, a.value));
     }
   };
 
@@ -116,7 +196,7 @@ export function Chat() {
         {a.label}
       </Href>
     ) : (
-      <button key={i} type="button" className={cls + (a.kind === "apply" ? " on" : "")} disabled={busy} onClick={() => act(a)}>
+      <button key={i} type="button" className={cls + (a.kind === "apply" ? " on" : "")} disabled={a.kind === "form" ? false : working || (guide && a.kind === "apply")} onClick={() => act(a)}>
         {a.label}
       </button>
     );
@@ -128,6 +208,13 @@ export function Chat() {
           {b.title && <b className="cagent">{b.title}: </b>}
           {b.text}
         </p>
+      ) : null;
+    if (b.type === "pay")
+      return b.token ? (
+        <div key={i} className="cacts">
+          {b.text && <small className="mute">{b.text}</small>}
+          <PayButton invoiceId={b.token} label="Pay now" className="mini ok" />
+        </div>
       ) : null;
     if (b.type === "data")
       return (
@@ -249,7 +336,7 @@ export function Chat() {
                   </div>
                 ),
               )}
-              {busy && <div className="m bot mute">Looking it up…</div>}
+              {working && <div className="m bot mute">{guide ? "Checking…" : "Looking it up…"}</div>}
             </div>
             <form
               style={{ display: "flex", gap: 6, padding: 10, borderTop: "1px solid var(--line)" }}
@@ -258,8 +345,34 @@ export function Chat() {
                 ask(v);
               }}
             >
-              <input className="field" placeholder="Type a question" aria-label="Your question" style={{ margin: 0 }} maxLength={500} value={v} onChange={(e) => setV(e.target.value)} />
-              <button className="btn" disabled={busy}>
+              {want === "file" && (
+                <label className="btn ghost" style={{ margin: 0, padding: "0 12px", display: "grid", placeItems: "center" }} title="Choose a file (PDF or picture, up to 5 MB)">
+                  📎
+                  <input
+                    type="file"
+                    accept="application/pdf,image/*"
+                    hidden
+                    aria-label="Choose a file"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (f) answer(f.name, f);
+                    }}
+                  />
+                </label>
+              )}
+              <input
+                className="field"
+                type={want === "password" ? "password" : "text"}
+                autoComplete={want === "password" ? "current-password" : "off"}
+                placeholder={want === "file" ? "Tap 📎 to choose the file" : want ? "Type your answer" : "Type a question"}
+                aria-label={want ? "Your answer" : "Your question"}
+                style={{ margin: 0 }}
+                maxLength={want === "password" ? 128 : 500}
+                value={v}
+                onChange={(e) => setV(e.target.value)}
+              />
+              <button className="btn" disabled={working}>
                 Send
               </button>
             </form>

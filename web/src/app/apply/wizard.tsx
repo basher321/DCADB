@@ -7,8 +7,8 @@ import { toast } from "@/components/toast";
 import { ApiError, api, getMe, queryParam, type Me } from "@/lib/api";
 
 const STEPS = ["Create account", "Application form", "Upload documents", "Eligibility check", "Payment", "Review"];
-const DIVISIONS = ["dhaka", "chattogram", "rajshahi", "khulna", "barishal", "sylhet", "rangpur", "mymensingh"];
-const DOC_KINDS: [string, string][] = [
+export const DIVISIONS = ["dhaka", "chattogram", "rajshahi", "khulna", "barishal", "sylhet", "rangpur", "mymensingh"];
+export const DOC_KINDS: [string, string][] = [
   ["photo", "Photo"],
   ["national_id", "National ID"],
   ["passport", "Passport"],
