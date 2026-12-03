@@ -467,6 +467,7 @@ export function SettingsForm() {
             {t}
           </button>
         ))}
+        <span style={{ marginLeft: "auto" }}>{webmail}</span>
       </div>
       {tab === "Brand" && <BrandTab site={site} reload={loadSite} />}
       {tab === "Home banners" && <BannersTab />}
@@ -496,13 +497,6 @@ export function SettingsForm() {
             </button>
           }
         />
-      )}
-      {tab === "Mail" && (
-        <div className="card" style={{ marginTop: 16 }}>
-          <h3>Webmail</h3>
-          <p className="mute">Send and read DCAB email with your mailbox address and password.</p>
-          {webmail}
-        </div>
       )}
       {tab === "AI assistant" && (
         <GroupCard
