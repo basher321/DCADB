@@ -42,9 +42,9 @@ Contract
   the defaults (today's behaviour). Signed in members always see their own
   card.
 - Footer: social links linkedin, facebook, youtube, x from the existing
-  "social" setting; LinkedIn and Facebook keep their current defaults when
-  unset, YouTube and X show only when set. The About page keeps its
-  LinkedIn and Facebook links (same setting).
+  "social" setting; LinkedIn, Facebook and YouTube (@dcaban.org7) keep
+  built-in defaults when unset, X shows only when set. The About page shows
+  LinkedIn, Facebook and YouTube links (same setting).
 - Admin Settings page:
   - super admin: Brand, Home banners, Home page, Contact and social,
     Signature, Payments, Mail, AI assistant.
