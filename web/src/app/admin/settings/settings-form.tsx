@@ -18,12 +18,6 @@ type Setting = {
 type SiteRow = { key: string; value: unknown };
 type SlideRow = { id: string; media_url: string | null; alt_text: string; link_url: string | null; display_order: number; is_active: boolean };
 
-const WEBMAIL = "https://webmail.dcaban.org";
-const webmail = (
-  <a className="btn ghost" href={WEBMAIL} target="_blank" rel="noopener">
-    Open webmail
-  </a>
-);
 
 const TABS = ["Brand", "Home banners", "Home page", "Contact and social", "Signature", "Payments", "Mail", "AI assistant"] as const;
 type Tab = (typeof TABS)[number];
@@ -468,7 +462,6 @@ export function SettingsForm() {
             {t}
           </button>
         ))}
-        <span style={{ marginLeft: "auto" }}>{webmail}</span>
       </div>
       {current === "Brand" && <BrandTab site={site} reload={loadSite} />}
       {current === "Home banners" && <BannersTab />}

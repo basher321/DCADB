@@ -82,7 +82,12 @@ export function BulkEmailForm() {
 
   return (
     <form className="card" onSubmit={send}>
-      <h3>Write the email</h3>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <h3>Write the email</h3>
+        <a className="btn ghost" href="https://webmail.dcaban.org" target="_blank" rel="noopener" style={{ marginLeft: "auto" }}>
+          Open webmail
+        </a>
+      </div>
       <label>
         Send to
         <select className="field" value={audience} onChange={(e) => pick(e.target.value)}>
