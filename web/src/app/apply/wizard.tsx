@@ -99,7 +99,7 @@ export function ApplyWizard({ category = "" }: { category?: string } = {}) {
     setApp(a);
     const wanted = category || queryParam("category");
     setForm({
-      category_code: a?.category_code || (wanted && c.some((x) => x.code === wanted) ? wanted : "") || c[0]?.code || "",
+      category_code: a?.category_code || (wanted && c.some((x) => x.code === wanted) ? wanted : ""),
       full_name: a?.full_name || m.full_name,
       profession: a?.profession || "",
       organization: a?.organization || "",
@@ -145,6 +145,7 @@ export function ApplyWizard({ category = "" }: { category?: string } = {}) {
   const saveForm = () =>
     run(async () => {
       const problems: string[] = [];
+      if (!form.category_code) problems.push("membership type");
       if (form.full_name.trim().length < 2) problems.push("full name");
       if (!form.city.trim()) problems.push("city");
       if (!form.division) problems.push("division");
@@ -225,7 +226,7 @@ export function ApplyWizard({ category = "" }: { category?: string } = {}) {
     setApp(null);
     setCheck(null);
     setInvoiceId(null);
-    setForm({ ...EMPTY_FORM, category_code: cats[0]?.code || "", full_name: me?.full_name || "" });
+    setForm({ ...EMPTY_FORM, full_name: me?.full_name || "" });
     setSt(1);
   };
 
@@ -257,9 +258,12 @@ export function ApplyWizard({ category = "" }: { category?: string } = {}) {
     <>
       {app?.correction_note && app.status === "correction_requested" && <p className="tag w">Correction requested: {app.correction_note}</p>}
       <label className="mute" htmlFor="apc">
-        Membership category
+        Membership type (required)
       </label>
-      <select className="field" id="apc" value={form.category_code} onChange={set("category_code")} disabled={!editable && !closed}>
+      <select className="field" id="apc" value={form.category_code} onChange={set("category_code")} disabled={!editable && !closed} required>
+        <option value="" disabled>
+          Choose a membership type
+        </option>
         {cats.map((x) => (
           <option key={x.code} value={x.code}>
             {x.name} · {x.fee_display}
