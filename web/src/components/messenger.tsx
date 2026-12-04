@@ -149,6 +149,8 @@ function uploadFile(file: Blob, name: string, voice: boolean, onProgress: (p: nu
 
 export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n: number) => void }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
+  // BE-21: the chat is for DCAB staff and active members; the API answers 403 to anyone else.
+  const [denied, setDenied] = useState(false);
   const [view, setView] = useState<View>("list");
   const [chats, setChats] = useState<ChatS[]>([]);
   const [archived, setArchived] = useState(false);
@@ -195,15 +197,20 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
 
   // Badge: unread chats (muted ones left out), also while the tab is closed.
   useEffect(() => {
-    if (!me) return;
-    const poll = () => visible() && api<{ unread_chats: number }>("/v1/chat/unread").then((r) => onUnread(r.unread_chats), () => {});
+    if (!me || denied) return;
+    const poll = () =>
+      visible() &&
+      api<{ unread_chats: number }>("/v1/chat/unread").then(
+        (r) => onUnread(r.unread_chats),
+        (e) => e instanceof ApiError && e.status === 403 && setDenied(true),
+      );
     poll();
     const t = setInterval(poll, active ? 10000 : 30000);
     return () => clearInterval(t);
-  }, [me, active, onUnread]);
+  }, [me, denied, active, onUnread]);
 
   const loadChats = useCallback(() => {
-    if (!me) return Promise.resolve();
+    if (!me || denied) return Promise.resolve();
     const p = new URLSearchParams({ archived: String(archived) });
     if (q.trim().length >= 2) p.set("q", q.trim());
     return api<{ items: ChatS[] }>(`/v1/chat/chats?${p}`).then(
@@ -211,16 +218,16 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
         setChats(r.items);
         setCur((c) => (c ? r.items.find((x) => x.id === c.id) || c : c));
       },
-      () => {},
+      (e) => e instanceof ApiError && e.status === 403 && setDenied(true),
     );
-  }, [me, archived, q]);
+  }, [me, denied, archived, q]);
 
   useEffect(() => {
-    if (!me || !active) return;
+    if (!me || denied || !active) return;
     loadChats();
     const t = setInterval(() => visible() && loadChats(), 6000);
     return () => clearInterval(t);
-  }, [me, active, loadChats]);
+  }, [me, denied, active, loadChats]);
 
   const merge = useCallback((items: Msg[]) => {
     if (!items.length) return;
@@ -573,6 +580,18 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
         </a>
         <a className="mute" href="/register" style={{ fontSize: 13 }}>
           No account? Register
+        </a>
+      </div>
+    );
+
+  if (denied)
+    return (
+      <div className="mv-empty mv-signin">
+        <div className="mv-hero">💬</div>
+        <b>Chat is for DCAB members and staff</b>
+        <p className="mute">It opens once your membership is approved.</p>
+        <a className="btn" href="/apply">
+          Apply for membership
         </a>
       </div>
     );

@@ -57,6 +57,16 @@ PEOPLE_SQL = f"""
     LEFT JOIN dcab.chat_blocks b ON b.blocker_user_id = :me AND b.blocked_user_id = uu.id"""
 
 
+# BE-21: only DCAB staff and active members are in the chat (owner 2026-12-04).
+CHAT_OK = "(uu.role IN ('content_editor', 'finance', 'admin', 'super_admin') OR mm.status = 'active')"
+
+
+def may_chat(db: Session, user_id: str) -> bool:
+    return db.execute(text(f"""SELECT 1 FROM dcab.users uu LEFT JOIN dcab.members mm ON mm.user_id = uu.id
+                                WHERE uu.id = :u AND uu.status = 'active' AND {CHAT_OK}"""),
+                      {"u": str(user_id)}).first() is not None
+
+
 def _person(r, base: str, now: datetime) -> dict:
     badge = "DCAB staff" if r["role"] in STAFF_ROLES else "Member" if r["member_status"] == "active" else None
     sub = " · ".join(x for x in (r["member_no"], r["organization_name"]) if x) or None
@@ -82,7 +92,7 @@ def find_people(db: Session, *, me: str, q: str | None, limit: int, base: str) -
         raise AppError("validation_error", "Type 2 to 80 characters to search.", 422)
     like = like_contains(q) if q else None
     rows = db.execute(text(PEOPLE_SQL + """
-        WHERE uu.status = 'active' AND uu.id <> :me
+        WHERE uu.status = 'active' AND uu.id <> :me AND """ + CHAT_OK + """
           AND (CAST(:like AS text) IS NULL OR uu.full_name ILIKE :like ESCAPE '\\'
                OR mm.display_name ILIKE :like ESCAPE '\\' OR v.organization ILIKE :like ESCAPE '\\'
                OR (v.id IS NOT NULL AND mm.member_no ILIKE :like ESCAPE '\\'))
@@ -262,8 +272,9 @@ def detail(db: Session, *, me: str, chat_id, base: str) -> dict:
 
 def _active_users(db: Session, ids) -> list[str]:
     ids = list(dict.fromkeys(_ids(ids)))
-    found = set(_ids(db.execute(text("""SELECT id FROM dcab.users
-                                        WHERE id = ANY(CAST(:ids AS uuid[])) AND status = 'active'"""),
+    found = set(_ids(db.execute(text(f"""SELECT uu.id FROM dcab.users uu LEFT JOIN dcab.members mm ON mm.user_id = uu.id
+                                         WHERE uu.id = ANY(CAST(:ids AS uuid[])) AND uu.status = 'active'
+                                           AND {CHAT_OK}"""),
                                 {"ids": ids}).scalars().all()))
     missing = [i for i in ids if i not in found]
     if missing:

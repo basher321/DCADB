@@ -2,11 +2,29 @@
 import io
 import zipfile
 
+import pytest
 from sqlalchemy import text
 
 from conftest import make_image, make_pdf
 
 THUMB = "\U0001F44D"
+
+
+@pytest.fixture()
+def signed_in(db, signed_in):
+    """BE-21: the chat is for staff and active members, so a "member" here is an active member
+    (member=False: an account that only registered or applied)."""
+    def make(role="member", status="active", member=True):
+        uid, email, headers = signed_in(role, status)
+        if role == "member" and member:
+            no = db.execute(text("SELECT dcab.next_member_no(2098)")).scalar_one()
+            db.execute(text("""INSERT INTO dcab.members (member_no, user_id, category_id, status, display_name, city,
+                                                         division, joined_on, valid_until, directory_visible)
+                               SELECT :no, :u, id, 'active', 'Test member', 'Dhaka', 'dhaka', DATE '2025-01-01',
+                                      DATE '2099-12-31', false
+                               FROM dcab.membership_categories WHERE code = 'general'"""), {"no": no, "u": uid})
+        return uid, email, headers
+    return make
 
 
 def _direct(client, h, other):
@@ -290,3 +308,24 @@ def test_files_upload_send_and_access(client, db, signed_in):
     assert client.get(f"/v1/chat/files/{att['id']}", headers=hb).status_code == 404
     rows = db.execute(text("SELECT count(*) FROM dcab.chat_attachments WHERE uploaded_by = :u"), {"u": a}).scalar_one()
     assert rows == 5
+
+
+# --- BE-21 members and staff only (specs/backend/21_chat_members_only.md) ------------------------------------------
+
+def test_chat_is_for_members_and_staff_only(client, db, signed_in):
+    member, _, hm = signed_in("member")
+    staff, _, hs = signed_in("admin")
+    plain, _, hp = signed_in("member", member=False)  # registered or applied, not a member
+    db.execute(text("UPDATE dcab.users SET full_name = 'Quokka Chat Person' WHERE id = ANY(CAST(:ids AS uuid[]))"),
+               {"ids": [member, staff, plain]})
+    r = client.get("/v1/chat/people", params={"q": "Quokka"}, headers=hm)
+    assert r.status_code == 200 and {i["id"] for i in r.json()["items"]} == {staff}
+    assert {i["id"] for i in client.get("/v1/chat/people", params={"q": "Quokka"}, headers=hs).json()["items"]} == {member}
+    for path in ("/v1/chat/people", "/v1/chat/chats", "/v1/chat/unread"):
+        r = client.get(path, headers=hp)
+        assert r.status_code == 403 and r.json()["error"]["code"] == "chat_members_only"
+    assert client.post("/v1/chat/chats/direct", json={"user_id": plain}, headers=hm).status_code == 422
+    r = client.post("/v1/chat/chats/group", json={"title": "Mixed group", "user_ids": [staff, plain]}, headers=hm)
+    assert r.status_code == 422
+    db.execute(text("UPDATE dcab.members SET status = 'expired' WHERE user_id = :u"), {"u": member})
+    assert client.get("/v1/chat/chats", headers=hm).status_code == 403
