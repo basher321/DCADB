@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Website content", robots: { index: f
 export default function Page() {
   return (
     <>
-      <PageHead title="Website content" sub="Membership types and fees, events, news and notices, publications, gallery and partners. Changes appear on the website within about a minute." />
+      <PageHead title="Website content" sub="Membership types and fees, events, news and notices, pages (About), publications, gallery, partners and partner organizations. Changes appear on the website within about a minute." />
       <ContentForm />
     </>
   );

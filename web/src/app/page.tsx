@@ -5,6 +5,7 @@ import { LeadershipGrid } from "@/components/leadership";
 import { Empty, EventGrid, MemberBenefits, StatsBar } from "@/components/sections";
 import { Updates } from "@/components/updates";
 import {
+  abs,
   fmtDate,
   getAnnouncements,
   getCommittees,
@@ -15,6 +16,7 @@ import {
   getSettings,
   getSlides,
   getStats,
+  str,
   toLeaders,
   toSlides,
   toUpdates,
@@ -47,7 +49,7 @@ export default async function Home() {
             See membership types
           </Link>
         </div>
-        <HomeIdCard />
+        <HomeIdCard sample={settings["home.sample_id_card"]} />
         <div className="card gcard">
           <div>
             <b>{stats.total.toLocaleString("en-US")}</b>
@@ -90,7 +92,7 @@ export default async function Home() {
         <LeadershipGrid leaders={toLeaders(leaders)} />
       </div>
 
-      <MemberBenefits benefits={settings["home.member_benefits"]} badge={settings["home.member_benefits_badge"]} />
+      <MemberBenefits benefits={settings["home.member_benefits"]} badge={settings["home.member_benefits_badge"]} image={abs(str(settings, "home.member_benefits_image"))} />
 
       <div className="sec">
         <h2>Announcements</h2>

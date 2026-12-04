@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BENEFITS, MB_BADGE, MB_IMG, PORTALS, PT_IMG } from "@/lib/data";
+import { BENEFITS, MB_BADGE, PORTALS } from "@/lib/data";
 import { dayMon, type Event, type Stats } from "@/lib/live";
 import { RegisterButton } from "./actions";
 
@@ -92,25 +92,30 @@ export const EventGrid = ({ events, cols = "g3" }: { events: Event[]; cols?: str
 
 type Benefit = { icon?: string; title: string; text?: string };
 
-export const MemberBenefits = ({ benefits, badge }: { benefits?: unknown; badge?: unknown }) => {
+/** BE-20: the picture is the Settings > Home page "Member benefits picture"; without one the section is text only. */
+export const MemberBenefits = ({ benefits, badge, image }: { benefits?: unknown; badge?: unknown; image?: string | null }) => {
   const list: Benefit[] = Array.isArray(benefits) && benefits.length
     ? (benefits as Benefit[])
     : BENEFITS.map(([icon, title, text]) => ({ icon, title, text }));
   const b = Array.isArray(badge) && badge.length ? (badge as string[]) : MB_BADGE;
   return (
     <div className="sec">
-      <div className="mb">
-        <div className="mb-img">
-          <img src={MB_IMG} alt="Member benefits" loading="lazy" />
-          <div className="mb-fl">
-            <i>✨</i>
-            <span style={{ fontSize: 13, color: "var(--navy)", margin: 0 }}>
-              {b[0]}
-              <br />
-              {b[1]}
-            </span>
+      <div className={"mb" + (image ? "" : " noimg")}>
+        {image && (
+          <div className="mb-img">
+            <img src={image} alt="Member benefits" loading="lazy" />
+            {b.length > 0 && (
+              <div className="mb-fl">
+                <i>✨</i>
+                <span style={{ fontSize: 13, color: "var(--navy)", margin: 0 }}>
+                  {b[0]}
+                  {b[1] && <br />}
+                  {b[1]}
+                </span>
+              </div>
+            )}
           </div>
-        </div>
+        )}
         <div className="mb-body">
           <h2>
             Member <em>Benefits</em>
@@ -138,7 +143,8 @@ export const MemberBenefits = ({ benefits, badge }: { benefits?: unknown; badge?
 
 type Portal = { icon?: string; title: string; subtitle?: string; text?: string; button?: string; href?: string };
 
-export const PortalSection = ({ portals }: { portals?: unknown }) => {
+/** BE-20: the picture is the Settings > Home page "Portal picture"; without one only the cards show. */
+export const PortalSection = ({ portals, image }: { portals?: unknown; image?: string | null }) => {
   const list: Portal[] = Array.isArray(portals) && portals.length
     ? (portals as Portal[])
     : PORTALS.map(([icon, title, subtitle, text, button, href]) => ({ icon, title, subtitle, text, button, href }));
@@ -146,10 +152,12 @@ export const PortalSection = ({ portals }: { portals?: unknown }) => {
     <section id="portal" aria-label="Our portal">
       <h2>Our Portal</h2>
       <p>One place for members and administrators.</p>
-      <div className="pt">
-        <div className="pt-img">
-          <img src={PT_IMG} alt="Our portal" loading="lazy" />
-        </div>
+      <div className={"pt" + (image ? "" : " noimg")}>
+        {image && (
+          <div className="pt-img">
+            <img src={image} alt="Our portal" loading="lazy" />
+          </div>
+        )}
         {list.map((c) => (
           <div className="pt-c" key={c.title}>
             <div className="pt-i">{c.icon}</div>

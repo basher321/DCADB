@@ -124,3 +124,24 @@ def test_site_setting_change_writes_revision_and_audit(client, db):
     assert audits == 2
     assert client.get("/v1/admin/site-settings/site.tagline/revisions",
                       headers=signed_in(db, "content_editor")).status_code == 403
+
+
+# --- BE-20 home page pictures and sample ID card (specs/backend/20_website_settings.md) ----------------------------
+
+def test_home_pictures_and_sample_card(client, db):
+    card = {"show": False, "name": "Your name", "member_no": "DCAB-2026-00001", "category": "", "status": ""}
+    assert client.put("/v1/admin/site-settings/home.sample_id_card", json={"value": card},
+                      headers=signed_in(db, "member")).status_code == 403
+    h = signed_in(db, "admin")
+    media = "/v1/media/00000000-0000-4000-8000-000000000001"
+    assert client.put("/v1/admin/site-settings/home.member_benefits_image", json={"value": media},
+                      headers=h).json()["value"] == media
+    assert client.put("/v1/admin/site-settings/home.portal_image", json={"value": ""}, headers=h).status_code == 200
+    assert client.put("/v1/admin/site-settings/home.portal_image", json={"value": "/etc/passwd"},
+                      headers=h).status_code == 422
+    assert client.put("/v1/admin/site-settings/home.sample_id_card", json={"value": card}, headers=h).status_code == 200
+    assert client.put("/v1/admin/site-settings/home.sample_id_card", json={"value": {**card, "qr": "x"}},
+                      headers=h).status_code == 422
+    public = client.get("/v1/settings/public").json()
+    assert public["home.member_benefits_image"] == media and public["home.portal_image"] == ""
+    assert public["home.sample_id_card"] == card

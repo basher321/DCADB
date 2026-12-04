@@ -53,6 +53,15 @@ class ContactBlock(_Strict):
         return normalise_phone(v) if v else None
 
 
+class SampleIdCard(_Strict):
+    """BE-20: the example digital ID card on the home page for signed-out visitors."""
+    show: bool = True
+    name: str = Field("", max_length=80)
+    member_no: str = Field("", max_length=40)
+    category: str = Field("", max_length=80)
+    status: str = Field("", max_length=40)
+
+
 def _check_text(v: Any, lo: int, hi: int):
     if not isinstance(v, str) or not lo <= len(v.strip()) <= hi:
         raise ValueError(f"enter text of {lo} to {hi} characters")
@@ -165,6 +174,10 @@ SHAPES = {
     "brand.accent_color": _colour,
     # BE-13 leadership empty position cards (public)
     "leadership.placeholder_positions": _positions,
+    # BE-20 home page pictures ("" = no picture) and the sample ID card (public)
+    "home.member_benefits_image": _media_or_url,
+    "home.portal_image": _media_or_url,
+    "home.sample_id_card": lambda v: SampleIdCard.model_validate(v).model_dump(),
 }
 SOCIAL_KEY = re.compile(r"^social\.[a-z][a-z0-9_]{1,30}_url$")
 

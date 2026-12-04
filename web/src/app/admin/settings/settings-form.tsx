@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/components/toast";
-import { API_URL, api, getMe, type Me } from "@/lib/api";
+import { API_URL, api, can, getMe, type Me } from "@/lib/api";
+import { ContactTab, HomeTab } from "./website-tabs";
 
 type Setting = {
   key: string;
@@ -24,8 +25,15 @@ const webmail = (
   </a>
 );
 
-const TABS = ["Brand", "Home banners", "Signature", "Payments", "Mail", "AI assistant"] as const;
+const TABS = ["Brand", "Home banners", "Home page", "Contact and social", "Signature", "Payments", "Mail", "AI assistant"] as const;
 type Tab = (typeof TABS)[number];
+/** BE-20: website tabs for anyone with the site settings permission (admins); the rest stay super admin only. */
+const tabsFor = (me: Me): Tab[] =>
+  me.role === "super_admin"
+    ? [...TABS]
+    : can(me, "site_settings")
+      ? (["Brand", ...(can(me, "content") ? (["Home banners"] as const) : []), "Home page", "Contact and social"] as Tab[])
+      : [];
 
 const full = (u: string | null | undefined) => (!u ? "" : u.startsWith("/") ? `${API_URL}${u}` : u);
 
@@ -431,10 +439,8 @@ export function SettingsForm() {
     getMe()
       .then(async (m) => {
         setMe(m);
-        if (m?.role === "super_admin") {
-          setSettings(await api<Setting[]>("/v1/admin/settings"));
-          loadSite();
-        }
+        if (m?.role === "super_admin") setSettings(await api<Setting[]>("/v1/admin/settings"));
+        if (m && can(m, "site_settings")) loadSite();
       })
       .catch((e) => setError(e.message));
   }, [loadSite]);
@@ -444,17 +450,12 @@ export function SettingsForm() {
   if (me === null)
     return (
       <div className="card">
-        Please <a href="/staff?next=/admin/settings">sign in</a> as a super admin.
+        Please <a href="/staff?next=/admin/settings">sign in</a> as an admin.
       </div>
     );
-  if (me.role === "admin")
-    return (
-      <div className="card">
-        <p>Only a super admin can change these settings. Send and read DCAB email in webmail with your mailbox address and password.</p>
-        {webmail}
-      </div>
-    );
-  if (me.role !== "super_admin") return <div className="card">Only a super admin can change these settings.</div>;
+  const tabs = tabsFor(me);
+  if (!tabs.length) return <div className="card">You do not have access to the settings. A super admin can give you the Site settings permission.</div>;
+  const current = tabs.includes(tab) ? tab : tabs[0];
 
   const saved = (r: Partial<Setting> & { key: string }) =>
     setSettings((all) => all.map((s) => (s.key === r.key ? { ...s, ...r, updated_at: new Date().toISOString(), updated_by: me.full_name } : s)));
@@ -462,23 +463,25 @@ export function SettingsForm() {
   return (
     <>
       <div className="tabs">
-        {TABS.map((t) => (
-          <button key={t} type="button" className={"chip" + (t === tab ? " on" : "")} onClick={() => setTab(t)}>
+        {tabs.map((t) => (
+          <button key={t} type="button" className={"chip" + (t === current ? " on" : "")} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}
         <span style={{ marginLeft: "auto" }}>{webmail}</span>
       </div>
-      {tab === "Brand" && <BrandTab site={site} reload={loadSite} />}
-      {tab === "Home banners" && <BannersTab />}
-      {tab === "Signature" && <SignatureTab settings={settings} saved={saved} />}
-      {tab === "Payments" && (
+      {current === "Brand" && <BrandTab site={site} reload={loadSite} />}
+      {current === "Home banners" && <BannersTab />}
+      {current === "Home page" && <HomeTab key={JSON.stringify(site)} site={site} reload={loadSite} />}
+      {current === "Contact and social" && <ContactTab key={JSON.stringify(site)} site={site} reload={loadSite} />}
+      {current === "Signature" && <SignatureTab settings={settings} saved={saved} />}
+      {current === "Payments" && (
         <div className="grid g2">
           <GroupCard group="sslcommerz" settings={settings} saved={saved} />
           <GroupCard group="payments" settings={settings} saved={saved} />
         </div>
       )}
-      {tab === "Mail" && (
+      {current === "Mail" && (
         <GroupCard
           group="mail"
           settings={settings}
@@ -498,7 +501,7 @@ export function SettingsForm() {
           }
         />
       )}
-      {tab === "AI assistant" && (
+      {current === "AI assistant" && (
         <GroupCard
           group="llm"
           settings={settings}

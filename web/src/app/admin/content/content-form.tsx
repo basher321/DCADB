@@ -5,14 +5,16 @@ import { useEffect, useState } from "react";
 import { can, getMe, queryParam, type Me, type Permission } from "@/lib/api";
 import { EventsTab } from "./events-tab";
 import { GalleryTab } from "./gallery-tab";
+import { OrgsTab } from "./orgs-tab";
+import { PagesTab } from "./pages-tab";
 import { PartnersTab } from "./partners-tab";
 import { PostsTab } from "./posts-tab";
 import { PubsTab } from "./pubs-tab";
 import { TypesTab } from "./types-tab";
 
-const TABS = ["Membership types", "Events", "News and notices", "Publications", "Gallery", "Partners"] as const;
+const TABS = ["Membership types", "Events", "News and notices", "Pages", "Publications", "Gallery", "Partners", "Partner organizations"] as const;
 type Tab = (typeof TABS)[number];
-const SLUG: Record<Tab, string> = { "Membership types": "types", Events: "events", "News and notices": "news", Publications: "publications", Gallery: "gallery", Partners: "partners" };
+const SLUG: Record<Tab, string> = { "Membership types": "types", Events: "events", "News and notices": "news", Publications: "publications", Gallery: "gallery", Partners: "partners", Pages: "pages", "Partner organizations": "organizations" };
 // BE-18: each tab needs its permission area
 const NEED: Record<Tab, Permission> = {
   "Membership types": "categories",
@@ -21,6 +23,8 @@ const NEED: Record<Tab, Permission> = {
   Publications: "content",
   Gallery: "content",
   Partners: "content",
+  Pages: "content",
+  "Partner organizations": "content",
 };
 const tabsFor = (me: Me | null) => TABS.filter((t) => can(me, NEED[t]));
 
@@ -65,6 +69,8 @@ export function ContentForm() {
           {tab === "Publications" && <PubsTab />}
           {tab === "Gallery" && <GalleryTab />}
           {tab === "Partners" && <PartnersTab />}
+          {tab === "Pages" && <PagesTab />}
+          {tab === "Partner organizations" && <OrgsTab />}
         </>
       )}
     </>

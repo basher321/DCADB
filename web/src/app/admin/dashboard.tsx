@@ -68,10 +68,8 @@ function chipHref(c: string, me: Me): string | null {
     map["Admin roles"] = "/admin/users";
     map["Staff permissions"] = "/admin/users";
   }
-  if (me.role === "super_admin") {
-    map.Branding = "/admin/settings";
-    map.Integrations = "/admin/settings";
-  }
+  if (can(me, "site_settings")) map.Branding = "/admin/settings";
+  if (me.role === "super_admin") map.Integrations = "/admin/settings";
   return map[c] || null;
 }
 
@@ -140,11 +138,11 @@ export function AdminDashboard() {
   return (
     <>
       {error && <p className="err">{error}</p>}
-      {(me.role === "super_admin" || can(me, "categories", "events", "content", "users", "broadcasts")) && (
+      {(me.role === "super_admin" || can(me, "categories", "events", "content", "users", "broadcasts", "site_settings")) && (
         <p style={{ marginBottom: 12, display: "flex", flexWrap: "wrap", gap: 8 }}>
-          {me.role === "super_admin" && (
+          {can(me, "site_settings") && (
             <Link className="btn ghost" href="/admin/settings">
-              Settings: brand, signature, payments, mail and AI assistant
+              {me.role === "super_admin" ? "Settings: website, signature, payments, mail and AI assistant" : "Settings: brand, home page, contact and social links"}
             </Link>
           )}
           {can(me, "categories", "events", "content") && (

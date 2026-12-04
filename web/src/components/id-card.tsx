@@ -52,9 +52,13 @@ type DigitalId = { member_no: string; full_name: string; category_name: string; 
 const STATUS_TEXT: Record<string, string> = { active: "Active", expired: "Expired", suspended: "Suspended", terminated: "Ended" };
 const dhakaDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric" });
 
+type Sample = { show?: boolean; name?: string; member_no?: string; category?: string; status?: string };
+
 /** Home page card: the signed-in member's own digital ID (real member number, category and QR from the
- * database); visitors who are signed out, or not members yet, see the sample card. */
-export function HomeIdCard() {
+ * database); visitors who are signed out, or not members yet, see the sample card, unless Settings > Home page
+ * hides it (BE-20 home.sample_id_card; empty texts keep the defaults). */
+export function HomeIdCard({ sample }: { sample?: unknown }) {
+  const s = (sample && typeof sample === "object" ? sample : {}) as Sample;
   const [id, setId] = useState<DigitalId | null>(null);
   useEffect(() => {
     let live = true;
@@ -66,7 +70,10 @@ export function HomeIdCard() {
       live = false;
     };
   }, []);
-  if (!id) return <IdCard />;
+  if (!id)
+    return s.show === false ? null : (
+      <IdCard name={s.name || undefined} memberNo={s.member_no || undefined} category={s.category || undefined} status={s.status || undefined} />
+    );
   const status = id.status === "active" && id.valid_until ? `Valid until ${dhakaDate(id.valid_until)}` : STATUS_TEXT[id.status] || id.status;
   return <IdCard name={id.full_name} memberNo={id.member_no} category={id.category_name} status={status} qrSvg={id.qr_svg} />;
 }

@@ -56,9 +56,7 @@ const poster = (a: string, b: string, label: string) =>
 export type Update = { kind: "Blog" | "Video" | "Post"; img?: string; title: string; date: string; href: string; video?: string };
 // LEADERSHIP — 10 people shown as a pyramid: 1 + 2 + 3 + 4.
 export type Leader = { name: string; role: string; img?: string; tag?: string; bio?: string; email?: string; phone?: string; empty?: boolean; group?: string };
-// MEMBER BENEFITS — photo 8:9 (800×900).
-export const MB_IMG =
-  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 900'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%2313294b'/><stop offset='1' stop-color='%231b6b5f'/></linearGradient></defs><rect width='800' height='900' fill='url(%23g)'/><text x='400' y='460' text-anchor='middle' font-family='sans-serif' font-size='40' fill='white' fill-opacity='.85'>Member photo 8:9</text></svg>";
+// MEMBER BENEFITS — the picture (8:9, 800×900) is set in Settings > Home page.
 export const MB_BADGE = ["Stronger network", "Brighter future"];
 export const BENEFITS = [
   ["🪪", "Digital QR ID", "Verified everywhere"],
@@ -69,9 +67,7 @@ export const BENEFITS = [
   ["📇", "Directory listing", "Be found by members"],
 ];
 
-// OUR PORTAL
-export const PT_IMG =
-  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 700'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%231c2f66'/><stop offset='1' stop-color='%232d6ab0'/></linearGradient></defs><rect width='600' height='700' fill='url(%23g)'/><text x='300' y='360' text-anchor='middle' font-family='sans-serif' font-size='36' fill='white' fill-opacity='.85'>Portal photo</text></svg>";
+// OUR PORTAL — the picture is set in Settings > Home page.
 export const PORTALS = [
   ["👤", "Member Portal", "Your digital ID and dues", "Sign in to view your QR digital ID, certificates, payments and renewal status.", "Open portal", "/member"],
   ["🛡️", "Admin Portal", "Manage members and approvals", "Review applications, manage payments, events and content from one secure dashboard.", "Admin login", "/admin"],

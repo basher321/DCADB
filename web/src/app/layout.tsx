@@ -36,7 +36,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body>
         <Header logo={logo} />
         <main id="app">{children}</main>
-        <PortalSection portals={s["home.portals"]} />
+        <PortalSection portals={s["home.portals"]} image={abs(str(s, "home.portal_image"))} />
         <Footer logo={logoWhite} settings={s} />
         <Chat />
         <Toast />

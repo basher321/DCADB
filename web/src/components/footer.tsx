@@ -19,6 +19,7 @@ export function Footer({ logo = "/logo-white.png", settings = {} }: { logo?: str
   const c = (settings.contact as Contact) || {};
   const linkedin = ((settings.social as Record<string, string>) || {}).linkedin || LINKEDIN;
   const facebook = ((settings.social as Record<string, string>) || {}).facebook || FACEBOOK;
+  const { youtube, x } = (settings.social as Record<string, string>) || {};
   return (
     <footer>
       <div className="ft">
@@ -43,6 +44,16 @@ export function Footer({ logo = "/logo-white.png", settings = {} }: { logo?: str
                 <a href={facebook} target="_blank" rel="noopener" style={{ color: "#c4d4ee" }}>
                   f Facebook: Data Center Association of Bangladesh
                 </a>
+                {youtube && (
+                  <a href={youtube} target="_blank" rel="noopener" style={{ color: "#c4d4ee" }}>
+                    ▶ YouTube: Data Center Association of Bangladesh
+                  </a>
+                )}
+                {x && (
+                  <a href={x} target="_blank" rel="noopener" style={{ color: "#c4d4ee" }}>
+                    𝕏 X: Data Center Association of Bangladesh
+                  </a>
+                )}
               </div>
             </div>
             <div>

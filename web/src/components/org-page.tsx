@@ -6,6 +6,7 @@ import { PageHead } from "./sections";
 const BG: Record<string, string> = {
   navy: "linear-gradient(135deg,#1c2f66,#2d6ab0)",
   green: "linear-gradient(135deg,#0f4d44,#3aa38f)",
+  teal: "linear-gradient(135deg,#0f4d44,#3aa38f)",
   amber: "linear-gradient(135deg,#8a4b12,#f0a73a)",
 };
 
