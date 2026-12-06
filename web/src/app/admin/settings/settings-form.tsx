@@ -19,15 +19,19 @@ type SiteRow = { key: string; value: unknown };
 type SlideRow = { id: string; media_url: string | null; alt_text: string; link_url: string | null; display_order: number; is_active: boolean };
 
 
-const TABS = ["Brand", "Home banners", "Home page", "Contact and social", "Signature", "Payments", "Mail", "AI assistant"] as const;
+const TABS = ["Brand", "Home banners", "Home page", "Contact and social", "Signature", "Payments", "Mail", "AI assistant", "Backup"] as const;
 type Tab = (typeof TABS)[number];
-/** BE-20: website tabs for anyone with the site settings permission (admins); the rest stay super admin only. */
+/** BE-20: website tabs for anyone with the site settings permission (admins); the rest stay super admin only.
+ *  BE-22: Backup for admins and super admins. */
 const tabsFor = (me: Me): Tab[] =>
   me.role === "super_admin"
     ? [...TABS]
-    : can(me, "site_settings")
-      ? (["Brand", ...(can(me, "content") ? (["Home banners"] as const) : []), "Home page", "Contact and social"] as Tab[])
-      : [];
+    : [
+        ...(can(me, "site_settings")
+          ? (["Brand", ...(can(me, "content") ? (["Home banners"] as const) : []), "Home page", "Contact and social"] as Tab[])
+          : []),
+        ...(me.role === "admin" ? (["Backup"] as Tab[]) : []),
+      ];
 
 const full = (u: string | null | undefined) => (!u ? "" : u.startsWith("/") ? `${API_URL}${u}` : u);
 
@@ -361,6 +365,59 @@ const GROUP_TEXT: Record<string, [string, string]> = {
 type LlmResult = { provider: string; label: string; model: string; ok: boolean; answer: string | null };
 
 /** BE-16: asks every provider that has a key and lists each one's result. */
+type BackupResult = { database_file: string; database_bytes: number; files_folder: string; files_copied: number };
+
+/** BE-22: make a backup now (live database + uploaded files) and say where it was saved. */
+function BackupTab() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<BackupResult | null>(null);
+  const [error, setError] = useState("");
+  const run = () => {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    api<BackupResult>("/v1/admin/backup", { method: "POST" })
+      .then((r) => {
+        setResult(r);
+        toast("Backup finished.");
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setBusy(false));
+  };
+  const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  return (
+    <div className="card">
+      <h3>Backup</h3>
+      <p className="mute" style={{ margin: "6px 0 14px" }}>
+        Makes a copy of the live database and of every uploaded file (photos, documents, pictures) on the server now. A backup is
+        also made automatically every night. It can take up to a minute.
+      </p>
+      <button type="button" className="btn" onClick={run} disabled={busy}>
+        {busy ? "Making the backup…" : "Back up now"}
+      </button>
+      {error && <p className="err" style={{ fontSize: 14, marginTop: 10 }}>{error}</p>}
+      {result && (
+        <div className="card sm" style={{ marginTop: 12 }}>
+          <b>Backup finished.</b> It is saved on the server (cPanel File Manager):
+          <div style={{ marginTop: 8, fontSize: 14 }}>
+            Database ({kb(result.database_bytes)}):
+            <br />
+            <code style={{ wordBreak: "break-all" }}>{result.database_file}</code>
+          </div>
+          <div style={{ marginTop: 8, fontSize: 14 }}>
+            Uploaded files ({result.files_copied} files):
+            <br />
+            <code style={{ wordBreak: "break-all" }}>{result.files_folder}</code>
+          </div>
+          <p className="mute" style={{ fontSize: 13, marginTop: 8 }}>
+            These copies contain members&apos; personal details. If you download them, keep them somewhere safe.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LlmTest() {
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<LlmResult[] | null>(null);
@@ -468,6 +525,7 @@ export function SettingsForm() {
       {current === "Home page" && <HomeTab key={JSON.stringify(site)} site={site} reload={loadSite} />}
       {current === "Contact and social" && <ContactTab key={JSON.stringify(site)} site={site} reload={loadSite} />}
       {current === "Signature" && <SignatureTab settings={settings} saved={saved} />}
+      {current === "Backup" && <BackupTab />}
       {current === "Payments" && (
         <div className="grid g2">
           <GroupCard group="sslcommerz" settings={settings} saved={saved} />

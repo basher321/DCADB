@@ -12,6 +12,7 @@ from cron at 03:15 Dhaka (deploy/cron) or by deploy/release.py before a release.
   folders and only names matching this script's own patterns: keep the newest 14 and the newest 8
   Sunday copies; nothing is deleted while fewer than 3 copies exist.
 - Exit code 1 on any failure (cron reports it); a failure never rotates.
+- --no-rotate (Settings > Backup, specs/backend/22_manual_backup.md): dump and files only, no rotation.
 """
 import datetime
 import json
@@ -141,8 +142,11 @@ def main() -> None:
     role = config()
     dump(role)
     copy_files()
-    rotate(DB_DIR, DUMP_RE)
-    rotate(FILES_DIR, DAY_RE)
+    if "--no-rotate" in sys.argv[1:]:  # Settings > Backup (manual run): old copies are left to the daily run
+        say("rotation skipped (manual backup)")
+    else:
+        rotate(DB_DIR, DUMP_RE)
+        rotate(FILES_DIR, DAY_RE)
     say("backup finished")
 
 

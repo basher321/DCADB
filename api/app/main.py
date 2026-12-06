@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .api.admin_applications import router as admin_applications_router
 from .api.admin_assistant import router as admin_assistant_router
 from .api.admin_audit import router as admin_audit_router
+from .api.admin_backup import router as admin_backup_router
 from .api.admin_dashboard import router as admin_dashboard_router
 from .api.admin_reports import router as admin_reports_router
 from .api.assistant import router as assistant_router
@@ -129,3 +130,4 @@ app.include_router(admin_reports_router)
 app.include_router(assistant_router)
 app.include_router(admin_assistant_router)
 app.include_router(chat_router)
+app.include_router(admin_backup_router)
