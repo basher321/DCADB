@@ -203,3 +203,11 @@ Assumptions
 - In production, nginx may serve public media files directly (deployment
   step); until then the backend serves them.
 - Content staff are trusted to publish; there is no second approval step.
+
+Addendum 2026-12-06: plain-body media upload
+- POST /v1/admin/media/raw?alt_text=&filename= : the request body is the
+  file (no multipart form). Same permission (content), checks, per-kind
+  limits, storage and audit row as POST /v1/admin/media. Reason: the host's
+  web firewall drops some multipart uploads; plain bodies pass. Used by
+  Settings > Home page pictures.
+- Test: test_media.py test_raw_upload.

@@ -178,6 +178,13 @@ SHAPES = {
     "home.member_benefits_image": _media_or_url,
     "home.portal_image": _media_or_url,
     "home.sample_id_card": lambda v: SampleIdCard.model_validate(v).model_dump(),
+    # member numbers bar pictures ("" = the built-in figures show) (public)
+    "home.stats_total_image": _media_or_url,
+    "home.stats_total_image_2": _media_or_url,
+    "home.stats_student_image": _media_or_url,
+    "home.stats_professional_image": _media_or_url,
+    "home.stats_student_image_2": _media_or_url,
+    "home.stats_professional_image_2": _media_or_url,
 }
 SOCIAL_KEY = re.compile(r"^social\.[a-z][a-z0-9_]{1,30}_url$")
 

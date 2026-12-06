@@ -69,7 +69,17 @@ export default async function Home() {
           </div>
         </div>
       </div>
-      <StatsBar stats={stats} />
+      <StatsBar
+        stats={stats}
+        images={{
+          total: abs(str(settings, "home.stats_total_image")),
+          total_2: abs(str(settings, "home.stats_total_image_2")),
+          student: abs(str(settings, "home.stats_student_image")),
+          student_2: abs(str(settings, "home.stats_student_image_2")),
+          professional: abs(str(settings, "home.stats_professional_image")),
+          professional_2: abs(str(settings, "home.stats_professional_image_2")),
+        }}
+      />
 
       <div className="sec">
         <h2>Latest updates</h2>

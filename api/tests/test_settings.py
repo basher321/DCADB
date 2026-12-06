@@ -145,3 +145,19 @@ def test_home_pictures_and_sample_card(client, db):
     public = client.get("/v1/settings/public").json()
     assert public["home.member_benefits_image"] == media and public["home.portal_image"] == ""
     assert public["home.sample_id_card"] == card
+
+
+def test_member_numbers_pictures(client, db):
+    keys = ("home.stats_total_image", "home.stats_student_image", "home.stats_professional_image",
+            "home.stats_total_image_2", "home.stats_student_image_2", "home.stats_professional_image_2")
+    assert client.put(f"/v1/admin/site-settings/{keys[0]}", json={"value": ""},
+                      headers=signed_in(db, "member")).status_code == 403
+    h = signed_in(db, "admin")
+    media = "/v1/media/00000000-0000-4000-8000-000000000002"
+    for k in keys:
+        assert client.put(f"/v1/admin/site-settings/{k}", json={"value": media}, headers=h).json()["value"] == media
+        assert client.put(f"/v1/admin/site-settings/{k}", json={"value": "/etc/passwd"}, headers=h).status_code == 422
+    assert client.put(f"/v1/admin/site-settings/{keys[2]}", json={"value": ""}, headers=h).status_code == 200
+    public = client.get("/v1/settings/public").json()
+    assert public[keys[0]] == media and public[keys[1]] == media and public[keys[2]] == ""
+    assert public[keys[3]] == media and public[keys[4]] == media and public[keys[5]] == media

@@ -28,22 +28,58 @@ export async function putSite(key: string, value: unknown, label: string): Promi
   }
 }
 
+/** Big pictures are made smaller in the browser first (faster upload, well under the 5 MB limit):
+ *  at most 1600 px, saved as JPEG (white behind transparency) under 1 MB. */
+const UPLOAD_MAX = 1024 * 1024;
+
+async function shrink(file: File): Promise<File> {
+  if (file.size <= UPLOAD_MAX) return file;
+  const bmp = await createImageBitmap(file);
+  let side = Math.min(1600, Math.max(bmp.width, bmp.height));
+  try {
+    for (let round = 0; round < 8; round++) {
+      const scale = side / Math.max(bmp.width, bmp.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) break;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      for (const q of [0.85, 0.75, 0.65]) {
+        const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", q));
+        if (blob && blob.size <= UPLOAD_MAX) return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+      }
+      side = Math.round(side * 0.8);
+    }
+  } finally {
+    bmp.close();
+  }
+  throw new Error("This picture could not be made small enough. Please use a smaller picture.");
+}
+
+/** Sent as the plain request body (POST /v1/admin/media/raw): the host's web firewall drops some
+ *  form (multipart) uploads, plain bodies pass. The API checks the file exactly as for the form upload. */
 async function upload(file: File, alt: string): Promise<string> {
-  const fd = new FormData();
-  fd.append("file", file);
-  fd.append("alt_text", alt);
-  const m = await api<{ id: string }>("/v1/admin/media", { method: "POST", body: fd });
+  const f = await shrink(file);
+  const q = new URLSearchParams({ alt_text: alt, filename: f.name.slice(0, 200) });
+  const m = await api<{ id: string }>(`/v1/admin/media/raw?${q}`, {
+    method: "POST",
+    body: f,
+    headers: { "Content-Type": f.type || "application/octet-stream" },
+  });
   return `/v1/media/${m.id}`;
 }
 
 /** One picture setting: upload a new picture, or remove it (the section is then text only). */
-function Picture({ k, label, help, site, reload }: { k: string; label: string; help: string; site: Site; reload: () => void }) {
+function Picture({ k, label, help, site, reload, none = "No picture (text only)" }: { k: string; label: string; help: string; site: Site; reload: () => void; none?: string }) {
   const v = strOf(site[k]);
   return (
     <div style={{ marginBottom: 16 }}>
       <b style={{ fontSize: 14 }}>{label}</b>
       <div className="row" style={{ gap: 10, marginTop: 6 }}>
-        {v ? <img src={full(v)} alt={label} style={{ maxHeight: 90, maxWidth: 160, borderRadius: 8 }} /> : <span className="mute" style={{ fontSize: 13 }}>No picture (text only)</span>}
+        {v ? <img src={full(v)} alt={label} style={{ maxHeight: 90, maxWidth: 160, borderRadius: 8 }} /> : <span className="mute" style={{ fontSize: 13 }}>{none}</span>}
         <label className="mini" style={{ cursor: "pointer" }}>
           Upload
           <input
@@ -208,6 +244,24 @@ export function HomeTab({ site, reload }: { site: Site; reload: () => void }) {
         <button type="button" className="mini ok" onClick={() => save("home.sample_id_card", { ...sample, name: sample.name.trim(), member_no: sample.member_no.trim(), category: sample.category.trim(), status: sample.status.trim() }, "Sample ID card")}>
           Save sample card
         </button>
+      </div>
+      <div className="card">
+        <h3>Member numbers pictures</h3>
+        <p className="mute" style={{ margin: "6px 0 14px" }}>
+          The round pictures in the member numbers bar on the home page. A square picture works best (for example 200 × 200). Without a picture the built-in figures show.
+        </p>
+        {(
+          [
+            ["home.stats_total_image", "Total members picture 1 (in place of the student figure)"],
+            ["home.stats_total_image_2", "Total members picture 2 (in place of the professional figure)"],
+            ["home.stats_student_image", "Students picture 1"],
+            ["home.stats_student_image_2", "Students picture 2"],
+            ["home.stats_professional_image", "Professionals picture 1"],
+            ["home.stats_professional_image_2", "Professionals picture 2"],
+          ] as const
+        ).map(([k, label]) => (
+          <Picture key={k} k={k} label={label} help="" none="No picture (built-in figures)" site={site} reload={reload} />
+        ))}
       </div>
     </div>
   );

@@ -67,3 +67,20 @@ Contract
 Tests: test_settings.py - admin saves each new key and the public settings
 show it; a bad picture address and an extra field in the sample card are
 422; a member cannot save. Regression: the whole API suite on staging.
+
+Addendum 2026-12-05: member numbers bar pictures
+- New public site settings home.stats_total_image, home.stats_total_image_2
+  (Total members has two pictures, one per figure), home.stats_student_image,
+  home.stats_professional_image: uploaded media (/v1/media/<id>), an https
+  address, or "" (same shape as home.member_benefits_image).
+- Settings > Home page, card "Member numbers pictures": upload / remove each.
+- Home page member numbers bar: a set picture shows in a round badge in place
+  of that tile's built-in cartoon figures; empty = the built-in figures.
+- Test: test_settings.py test_member_numbers_pictures.
+
+Addendum 2026-12-06: two pictures for Students and Professionals
+- New public site settings home.stats_student_image_2 and
+  home.stats_professional_image_2 (same shape). Settings > Home page shows
+  Students picture 1 and 2, Professionals picture 1 and 2; on the home page
+  each picture takes the place of one of the tile's two figures (like
+  Total members). Test: test_member_numbers_pictures covers the new keys.

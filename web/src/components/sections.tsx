@@ -15,14 +15,102 @@ export const Empty = ({ children }: { children: React.ReactNode }) => <div class
 
 const COLOURS = ["var(--am)", "var(--g)", "#5b7bb8", "var(--o)", "var(--b)"];
 
-export function StatsBar({ stats }: { stats: Stats }) {
+type Look = { skin: string; hair: string; top?: string; long?: boolean; glasses?: boolean };
+
+/** Head-and-shoulders avatar: a student wears a hoodie, a professional a suit coat, shirt and tie. */
+function Person({ id, suit, skin, hair, top = "#2f7d62", long = false, glasses = false }: Look & { id: string; suit: boolean }) {
+  return (
+    <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+      <defs>
+        <clipPath id={id}>
+          <circle cx="24" cy="24" r="24" />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${id})`}>
+        <circle cx="24" cy="24" r="24" fill={suit ? "#e4eaf5" : "#fbeedd"} />
+        <g transform="translate(24 50) scale(1.2) translate(-24 -50)">
+        {long && <path d="M14.5 22 Q13 9 24 9 Q35 9 33.5 22 L35 38 L13 38 Z" fill={hair} />}
+        <rect x="20.5" y="27" width="7" height="9" rx="2" fill={skin} />
+        <rect x="20.5" y="29" width="7" height="3" fill="#000" opacity=".12" />
+        {suit ? (
+          <>
+            <path d="M5 52 C5 40 12 35.5 24 35.5 C36 35.5 43 40 43 52 Z" fill="#1d2b47" />
+            <path d="M18.5 35.8 L24 49 L29.5 35.8 Z" fill="#fff" />
+            <path d="M18.5 35.8 L24 41 L21.3 43.5 Z M29.5 35.8 L24 41 L26.7 43.5 Z" fill="#e9edf3" />
+            <path d="M22.6 39.6 L25.4 39.6 L24.9 41.6 L23.1 41.6 Z" fill="#a8322a" />
+            <path d="M23.1 41.6 L24.9 41.6 L26 49 L24 51 L22 49 Z" fill="#b83b31" />
+            <path d="M18.5 35.8 L24 49 L19.6 43 L16 37.6 Z M29.5 35.8 L24 49 L28.4 43 L32 37.6 Z" fill="#14203a" />
+          </>
+        ) : (
+          <>
+            <path d="M5 52 C5 40 12 35.5 24 35.5 C36 35.5 43 40 43 52 Z" fill={top} />
+            <path d="M16.5 36.8 Q24 44 31.5 36.8 Q24 40.5 16.5 36.8 Z" fill="#000" opacity=".22" />
+            <path d="M21.5 40 V45.5 M26.5 40 V45.5" stroke="#fff" strokeWidth="1.1" strokeLinecap="round" opacity=".85" />
+          </>
+        )}
+        <circle cx="16" cy="22.5" r="2" fill={skin} />
+        <circle cx="32" cy="22.5" r="2" fill={skin} />
+        <ellipse cx="24" cy="21.5" rx="8" ry="9" fill={skin} />
+        <path d="M15.8 21 Q15 11.5 24 11.5 Q33 11.5 32.2 21 Q30.5 16 25.5 15.6 Q20 15.2 15.8 21 Z" fill={hair} />
+        <path d="M19.3 19.4 H21.7 M26.3 19.4 H28.7" stroke={hair} strokeWidth="1" strokeLinecap="round" />
+        <circle cx="20.5" cy="21.8" r="0.95" fill="#1f1f1f" />
+        <circle cx="27.5" cy="21.8" r="0.95" fill="#1f1f1f" />
+        {glasses && (
+          <g fill="none" stroke="#2b2b2b" strokeWidth=".8">
+            <rect x="17.8" y="19.9" width="5.4" height="3.9" rx="1.6" />
+            <rect x="24.8" y="19.9" width="5.4" height="3.9" rx="1.6" />
+            <path d="M23.2 21.6 H24.8" />
+          </g>
+        )}
+        <path d="M21.6 25.6 Q24 27.2 26.4 25.6" fill="none" stroke="#8a4a3a" strokeWidth=".9" strokeLinecap="round" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+const STUDENT_A: Look = { skin: "#e3b08b", hair: "#2a1c14", top: "#2f7d62" };
+const STUDENT_B: Look = { skin: "#c98c63", hair: "#1a1a1a", top: "#d9822b", long: true, glasses: true };
+const PRO_A: Look = { skin: "#d6a07a", hair: "#1a1a1a" };
+const PRO_B: Look = { skin: "#b97d57", hair: "#3a281c", long: true };
+
+/** image: one uploaded picture in place of both figures; slots: one uploaded picture per figure. */
+const People = ({ tile, list, image, slots }: { tile: string; list: [Look, boolean][]; image?: string | null; slots?: (string | null | undefined)[] }) => (
+  <span className="sb-people">
+    {image ? (
+      <img src={image} alt="" width={44} height={44} />
+    ) : (
+      list.map(([look, suit], i) =>
+        slots?.[i] ? (
+          <img key={i} src={slots[i] as string} alt="" width={44} height={44} />
+        ) : (
+          <Person key={i} id={`sbp-${tile}-${i}`} suit={suit} {...look} />
+        ),
+      )
+    )}
+  </span>
+);
+
+const PEOPLE: Record<string, [Look, boolean][]> = {
+  total: [[STUDENT_A, false], [PRO_A, true]],
+  student: [[STUDENT_A, false], [STUDENT_B, false]],
+  professional: [[PRO_A, true], [PRO_B, true]],
+};
+
+export function StatsBar({ stats, images = {} }: { stats: Stats; images?: Record<string, string | null> }) {
   const T = stats.total;
-  const cats = stats.by_category.filter((c) => c.count > 0 || stats.by_category.length <= 4);
+  const student = stats.by_category.find((c) => c.code === "student");
+  const students = student?.count ?? 0;
+  const cats = [
+    { code: "student", name: "Students", count: students },
+    { code: "professional", name: "Professionals", count: T - students },
+  ].map((c) => ({ ...c, percent: T > 0 ? (c.count * 100) / T : 0 }));
   return (
     <section className="statsbar" aria-label="Membership statistics">
       <div className="sb-grid">
         <div className="sb-item">
           <span className="sb-dot" style={{ background: "var(--navy)" }} />
+          <People tile="total" list={PEOPLE.total} slots={[images.total, images.total_2]} />
           <div>
             <div className="sb-num">{T.toLocaleString("en-US")}</div>
             <div className="sb-lbl">Total members</div>
@@ -31,6 +119,7 @@ export function StatsBar({ stats }: { stats: Stats }) {
         {cats.slice(0, 3).map((c, i) => (
           <div className="sb-item" key={c.code}>
             <span className="sb-dot" style={{ background: COLOURS[i] }} />
+            <People tile={c.code} list={PEOPLE[c.code]} slots={[images[c.code], images[`${c.code}_2`]]} />
             <div>
               <div className="sb-num">{c.count.toLocaleString("en-US")}</div>
               <div className="sb-lbl">{c.name}</div>

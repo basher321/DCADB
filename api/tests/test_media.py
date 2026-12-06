@@ -73,3 +73,30 @@ def test_members_only_pdf_not_on_media_route(client, signed_in, make_media):
     pub = make_media(make_pdf(), "p.pdf")
     r = client.get(f"/v1/media/{pub['id']}")
     assert r.status_code == 200 and r.headers["content-disposition"] == "attachment"
+
+
+def test_raw_upload(client, db, signed_in, _temporary_storage):
+    """POST /v1/admin/media/raw: the body is the file; same checks, limits and audit as the form upload."""
+    _, _, h = signed_in("content_editor")
+    r = client.post("/v1/admin/media/raw", params={"alt_text": "Alt", "filename": "me.jpg"},
+                    content=make_image("JPEG", gps=True), headers={**h, "Content-Type": "image/jpeg"})
+    assert r.status_code == 201, r.text
+    j = r.json()
+    assert j["kind"] == "image" and j["alt_text"] == "Alt" and j["url"] == f"/v1/media/{j['id']}"
+    row = db.execute(text("SELECT storage_key, original_filename FROM dcab.media_assets WHERE id = :i"),
+                     {"i": j["id"]}).one()
+    assert row.original_filename == "me.jpg" and "me.jpg" not in row.storage_key
+    with Image.open(_temporary_storage / row.storage_key) as im:
+        assert len(im.getexif()) == 0
+    assert db.execute(text("SELECT count(*) FROM dcab.audit_logs WHERE action = 'content.media_uploaded' "
+                           "AND entity_id = :i"), {"i": j["id"]}).scalar_one() == 1
+    raw = lambda data, hh: client.post("/v1/admin/media/raw", content=data,
+                                       headers={**hh, "Content-Type": "application/octet-stream"})
+    assert raw(b"just text, not a picture" * 10, h).status_code == 415
+    assert raw(b"", h).status_code == 415
+    big_pdf = make_pdf() + b"0" * (25 * 1024 * 1024 + 10)
+    r = raw(big_pdf, h)
+    assert r.status_code == 413 and r.json()["error"]["code"] == "file_too_large"
+    _, _, member = signed_in("member")
+    assert raw(make_image(), member).status_code == 403
+    assert raw(make_image(), {}).status_code == 401
