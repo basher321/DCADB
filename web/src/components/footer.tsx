@@ -63,7 +63,7 @@ export function Footer({ logo = "/logo-white.png", settings = {} }: { logo?: str
                 <Link href="/leadership">Leadership</Link>
                 <Link href="/committees">Committee</Link>
                 <Link href="/cab">Cloud Association of Bangladesh</Link>
-                <Link href="/bitpfc">ICT Professional Friends Club</Link>
+                <Link href="/bdictpfc">ICT Professional Friends Club</Link>
                 <Link href="/news">News and notices</Link>
               </div>
             </div>

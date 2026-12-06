@@ -7,9 +7,12 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Avoid native `sharp` binaries (built on Windows, would not run on the Linux host).
   images: { unoptimized: true },
-  // The club's initials are BICTPFC; its page lives at /bitpfc.
+  // The club's page lives at /bdictpfc; old addresses redirect there.
   async redirects() {
-    return [{ source: "/bictpfc", destination: "/bitpfc", permanent: true }];
+    return [
+      { source: "/bitpfc", destination: "/bdictpfc", permanent: true },
+      { source: "/bictpfc", destination: "/bdictpfc", permanent: true },
+    ];
   },
 };
 

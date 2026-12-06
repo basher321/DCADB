@@ -5,7 +5,7 @@ import { toast } from "@/components/toast";
 import { api } from "@/lib/api";
 import { F, FilePick, Mini, Row, StatusTag, fail, full, uploadMedia, useList } from "./kit";
 
-/** BE-20: the partner organization pages (/cab, /bitpfc) with the BE-08 routes. */
+/** BE-20: the partner organization pages (/cab, /bdictpfc) with the BE-08 routes. */
 type Fact = { label: string; value: string };
 type Org = { id: string; slug: string; name: string; icon: string | null; accent: string; short_text: string; facts: Fact[]; website_url: string | null; status: string; image_url: string | null };
 

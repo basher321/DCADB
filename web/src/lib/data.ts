@@ -10,7 +10,7 @@ export const NAV: { label: string; links: NavLink[] }[] = [
       { href: "/leadership", label: "Leadership" },
       { href: "/committees", label: "Committee" },
       { href: "/cab", label: "Cloud Association of Bangladesh" },
-      { href: "/bitpfc", label: "Bangladesh ICT Professional Friends Club" },
+      { href: "/bdictpfc", label: "Bangladesh ICT Professional Friends Club" },
     ],
   },
   {
