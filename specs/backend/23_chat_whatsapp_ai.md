@@ -88,6 +88,9 @@ No new package.
 - Members and staff: a "WhatsApp support" button under the messages opens a
   list of the numbers (label); each opens WhatsApp with the ready message in
   a new tab. The fallback answer also offers it. Others never see it.
+  On a computer the button opens https://web.whatsapp.com/send?phone=..&text=..
+  directly (owner 2026-12-15: through wa.me, WhatsApp Web showed the ready text
+  twice); phones use the wa.me link from the API.
 
 Tests: db 20_whatsapp/t01 (key accepted as not secret, refused as secret);
 api: the setting check (good lines normalised, bad lines 422, 7 lines 422);

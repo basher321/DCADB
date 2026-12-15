@@ -141,7 +141,13 @@ export function Chat() {
       .then(setWa)
       .catch(() => setWa(null));
   }, [open, lang]);
-  const waActions = (): Action[] => (wa?.numbers || []).map((n) => ({ label: `WhatsApp: ${n.label}`, kind: "link", value: n.link }));
+  // On a computer the wa.me page hands the ready text to WhatsApp Web a second time (the text shows twice),
+  // so computers open WhatsApp Web directly; phones keep wa.me, which opens the WhatsApp app.
+  const waHref = (n: WhatsApp["numbers"][number]) =>
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+      ? n.link
+      : `https://web.whatsapp.com/send?phone=${n.number}&text=${encodeURIComponent(wa?.text || "")}`;
+  const waActions = (): Action[] => (wa?.numbers || []).map((n) => ({ label: `WhatsApp: ${n.label}`, kind: "link", value: waHref(n) }));
 
   const blocksOf = (b: string | Block[]): Block[] => (typeof b === "string" ? [{ type: "text", text: b }] : b);
   const io: Io = {
