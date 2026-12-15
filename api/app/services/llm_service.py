@@ -194,7 +194,8 @@ LANGUAGE = {"en": "Reply in English.", "bn": "Reply in Bangla (Bengali script)."
 def usable_answer(reply: str | None) -> str | None:
     """BE-23: the provider's answer text, or None for NO_ANSWER, empty or JSON-looking replies."""
     t = (reply or "").strip()
-    if not t or NO_ANSWER in t.upper().replace(" ", "_") or t.startswith(("{", "[")) or JSON_OBJECT.fullmatch(t):
+    if (not t or NO_ANSWER in t.upper().replace(" ", "_") or t.startswith(("{", "["))
+            or re.search(r'\{\s*"', t)):  # any JSON object: routing text, never an answer
         return None
     return t[:1500]
 

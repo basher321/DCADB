@@ -19,8 +19,9 @@ api/app/services/llm_service.py (answer_from_facts), agent_service.py
 (facts), assistant_service.py (AI answer, language);
 api/app/api/assistant.py (GET /v1/assistant/whatsapp);
 api/app/schemas/assistant.py (lang, WhatsApp bodies);
-api/tests/test_chat_whatsapp_ai.py (new; the BE-16 tests in test_agent.py
-pass unchanged: a JSON-looking reply is never shown);
+api/tests/test_chat_whatsapp_ai.py (new), api/tests/test_agent.py (the
+failover test checks only the two routing calls, since the answer step adds
+calls; a JSON-looking reply is still never shown);
 web/src/components/chat.tsx, web/src/app/globals.css (chat styles),
 web/src/app/admin/settings/settings-form.tsx (WhatsApp card, AI help text).
 No new package.
@@ -66,6 +67,13 @@ No new package.
   about the person asking. The question and reply are not logged.
 - When every classifier call fails (no usable reply), the result is the
   fallback, as before.
+- Added after the first live check (2026-12-15: the AI routed almost every
+  question to a topic, so it rarely wrote an answer): when the topic itself
+  came from the AI (not from keywords), the providers also write the answer to
+  the question from the facts, that topic's answer first. Shown as the "AI"
+  text block followed by the topic's cards and buttons; topic = the topic's
+  label. NO_ANSWER or failure -> the topic's database answer exactly as before.
+  Keyword-matched questions never reach the AI.
 
 ## 4. Website chat (chat.tsx)
 - Header: a language switch EN / বাংলা (kept in localStorage), a minimize

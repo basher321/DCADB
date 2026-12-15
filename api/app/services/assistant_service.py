@@ -168,10 +168,12 @@ def ask(db: Session, question: str, base: str = "", previous_topic: str | None =
             log.info("assistant answered", extra={"assistant": "directory"})
             return {"answer": follow[0], "topic": agent.label("directory"),
                     "suggestions": topic_suggestions(agent.label("directory")), "blocks": follow[1]}
+    routed = False
     if tid is None:
         route = llm_route(db, question)  # BE-16: only when the super admin turned it on
         if route and route["topic"] != "other":
             tid, query = route["topic"], route["query"] if route["topic"] == "directory" else ""
+            routed = True
         elif route:  # BE-23: no topic fits; an AI provider may write the answer from DCAB's facts only
             from . import llm_service
             written = llm_service.answer_from_facts(db, question, agent.facts(db, base), lang)
@@ -188,6 +190,16 @@ def ask(db: Session, question: str, base: str = "", previous_topic: str | None =
         out = FALLBACK_BN if lang == "bn" else FALLBACK
         return {"answer": out, "topic": None, "suggestions": [], "blocks": agent.fallback_blocks(out)}
     out, blocks = agent.answer(db, tid, base, query)
+    if routed:  # BE-23: the AI picked the topic, so it also answers the question itself from DCAB's facts
+        from . import llm_service
+        written = llm_service.answer_from_facts(db, question, f"[{agent.label(tid)}] {out}\n" + agent.facts(db, base),
+                                                lang)
+        if written:
+            log.info("assistant answered", extra={"assistant": f"ai:{tid}"})
+            rest = blocks[1:] if blocks and blocks[0].get("type") == "text" else blocks
+            return {"answer": written["answer"], "topic": agent.label(tid),
+                    "suggestions": topic_suggestions(agent.label(tid)),
+                    "blocks": [{"type": "text", "title": "AI", "text": written["answer"]}] + rest}
     log.info("assistant answered", extra={"assistant": tid})
     return {"answer": out, "topic": agent.label(tid), "suggestions": topic_suggestions(agent.label(tid)),
             "blocks": blocks}

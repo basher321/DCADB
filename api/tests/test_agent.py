@@ -110,7 +110,8 @@ def test_failover_to_the_next_provider_then_database_answer(client, db, two_prov
     fake, calls = two_providers
     fake.replies = {"claude": None, "groq": 'Sure! {"topic": "leadership", "query": ""}'}
     body = ask(client, "zzqx tell me the people running dcab")
-    assert calls == ["claude", "groq"] and body["topic"] == "Leadership"
+    # BE-23: after the routing calls the providers are asked to write the answer; JSON replies are not used
+    assert calls[:2] == ["claude", "groq"] and body["topic"] == "Leadership"
     assert body["answer"].startswith("DCAB leadership")
 
 

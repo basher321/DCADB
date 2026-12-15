@@ -166,3 +166,27 @@ def test_ai_off_keeps_the_old_fallback(client, monkeypatch):
 def test_facts_come_from_the_database_builders(db):
     f = agent_service.facts(db, "https://api.example")
     assert f.startswith("[About DCAB]") and "[Membership types and fees]" in f and len(f) <= agent_service.MAX_FACTS
+
+
+def test_ai_routed_topic_gets_an_ai_answer_with_the_topic_cards(client, providers):
+    fake, seen = providers
+    fake.replies = {("claude", "route"): '{"topic": "fees", "query": ""}',
+                    ("claude", "answer"): "Operators in any city can join; the fees are listed below."}
+    body = ask(client, "zzqx would an operator in chattogram gain anything")
+    assert body["topic"] == "Membership types and fees"
+    assert body["blocks"][0]["title"] == "AI" and body["answer"].startswith("Operators in any city")
+    assert any(b["type"] == "cards" for b in body["blocks"])  # the topic's cards stay
+    system = next(s for _, kind, s in seen if kind == "answer")
+    assert "[Membership types and fees] Membership types and fees:" in system
+
+
+def test_ai_routed_topic_without_an_ai_answer_keeps_the_database_answer(client, providers):
+    fake, _ = providers
+    fake.replies = {("claude", "route"): '{"topic": "fees", "query": ""}', ("claude", "answer"): "NO_ANSWER"}
+    body = ask(client, "zzqx would an operator in chattogram gain anything")
+    assert body["answer"].startswith("Membership types and fees:") and body["blocks"][0].get("title") is None
+
+
+def test_keyword_questions_never_reach_the_ai(client, providers):
+    _, seen = providers
+    assert ask(client, "membership fees")["topic"] is not None and seen == []
