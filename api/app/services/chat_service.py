@@ -4,6 +4,8 @@ Direct chats (one per pair) and groups; text, files, voice notes, replies, forwa
 everyone, reactions, ticks (per participant delivered_at / last_read_at), typing, presence, pin, archive,
 mute, delete chat (for me) and blocks. Email and phone are never returned. A person who is not in a
 chat gets 404 for it. The app never deletes rows; removals are updates.
+BE-25 (specs/backend/25_guest_chat.md): guests (no login, or an account without active membership) chat one
+to one with staff and directory-listed members; a guest's typed phone is shown with the badge "Guest".
 """
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
@@ -49,27 +51,46 @@ PEOPLE_SQL = f"""
     SELECT uu.id, {NAME} AS name, uu.role, mm.status AS member_status, mm.id AS member_id,
            v.photo_storage_key, CASE WHEN v.id IS NOT NULL THEN mm.member_no END AS member_no,
            v.organization AS organization_name, pr.last_active_at,
-           coalesce(b.is_active, false) AS blocked
+           coalesce(b.is_active, false) AS blocked, g.phone AS guest_phone
     FROM dcab.users uu
     LEFT JOIN dcab.members mm ON mm.user_id = uu.id
     LEFT JOIN dcab.member_directory_v v ON v.id = mm.id
+    LEFT JOIN dcab.chat_guests g ON g.user_id = uu.id
     LEFT JOIN dcab.chat_presence pr ON pr.user_id = uu.id
     LEFT JOIN dcab.chat_blocks b ON b.blocker_user_id = :me AND b.blocked_user_id = uu.id"""
 
 
-# BE-21: only DCAB staff and active members are in the chat (owner 2026-12-04).
+# BE-21 full people: DCAB staff and active members. Everyone else who is active is a guest (BE-25,
+# owner 2026-12-15): guests may chat one to one with staff and members listed in the public directory.
 CHAT_OK = "(uu.role IN ('content_editor', 'finance', 'admin', 'super_admin') OR mm.status = 'active')"
+GUEST_TARGET = "(uu.role IN ('content_editor', 'finance', 'admin', 'super_admin') OR (mm.status = 'active' AND v.id IS NOT NULL))"
+ANY_ACTIVE = "true"
+GUEST_NOT_ALLOWED = ("guest_not_allowed", "Guests can only chat one to one. Sign in as a DCAB member for this.", 403)
 
 
 def may_chat(db: Session, user_id: str) -> bool:
+    """BE-25: every active account may chat (full people fully, guests one to one)."""
+    return db.execute(text("SELECT 1 FROM dcab.users WHERE id = :u AND status = 'active'"),
+                      {"u": str(user_id)}).first() is not None
+
+
+def is_full(db: Session, user_id: str) -> bool:
+    """BE-21 staff or active member (WhatsApp numbers, groups, files)."""
     return db.execute(text(f"""SELECT 1 FROM dcab.users uu LEFT JOIN dcab.members mm ON mm.user_id = uu.id
                                 WHERE uu.id = :u AND uu.status = 'active' AND {CHAT_OK}"""),
                       {"u": str(user_id)}).first() is not None
 
 
+def _no_guests(db: Session, me: str) -> None:
+    if not is_full(db, me):
+        raise AppError(*GUEST_NOT_ALLOWED)
+
+
 def _person(r, base: str, now: datetime) -> dict:
-    badge = "DCAB staff" if r["role"] in STAFF_ROLES else "Member" if r["member_status"] == "active" else None
+    badge = "DCAB staff" if r["role"] in STAFF_ROLES else "Member" if r["member_status"] == "active" else "Guest"
     sub = " · ".join(x for x in (r["member_no"], r["organization_name"]) if x) or None
+    if badge == "Guest":
+        sub = r["guest_phone"]  # BE-25: the number the guest typed; members' own numbers are never shown
     seen = r["last_active_at"]
     return {"id": r["id"], "name": r["name"], "badge": badge, "subtitle": sub,
             "photo_url": photo_url(r["member_id"], r["photo_storage_key"], base) if r["photo_storage_key"] else None,
@@ -91,8 +112,9 @@ def find_people(db: Session, *, me: str, q: str | None, limit: int, base: str) -
     if q and not 2 <= len(q) <= 80:
         raise AppError("validation_error", "Type 2 to 80 characters to search.", 422)
     like = like_contains(q) if q else None
+    who = CHAT_OK if is_full(db, me) else GUEST_TARGET  # BE-25: guests find staff and directory members
     rows = db.execute(text(PEOPLE_SQL + """
-        WHERE uu.status = 'active' AND uu.id <> :me AND """ + CHAT_OK + """
+        WHERE uu.status = 'active' AND uu.id <> :me AND """ + who + """
           AND (CAST(:like AS text) IS NULL OR uu.full_name ILIKE :like ESCAPE '\\'
                OR mm.display_name ILIKE :like ESCAPE '\\' OR v.organization ILIKE :like ESCAPE '\\'
                OR (v.id IS NOT NULL AND mm.member_no ILIKE :like ESCAPE '\\'))
@@ -270,11 +292,12 @@ def detail(db: Session, *, me: str, chat_id, base: str) -> dict:
 
 # --- opening chats and groups -------------------------------------------------------------------------------------
 
-def _active_users(db: Session, ids) -> list[str]:
+def _active_users(db: Session, ids, who: str = CHAT_OK) -> list[str]:
     ids = list(dict.fromkeys(_ids(ids)))
     found = set(_ids(db.execute(text(f"""SELECT uu.id FROM dcab.users uu LEFT JOIN dcab.members mm ON mm.user_id = uu.id
+                                         LEFT JOIN dcab.member_directory_v v ON v.id = mm.id
                                          WHERE uu.id = ANY(CAST(:ids AS uuid[])) AND uu.status = 'active'
-                                           AND {CHAT_OK}"""),
+                                           AND {who}"""),
                                 {"ids": ids}).scalars().all()))
     missing = [i for i in ids if i not in found]
     if missing:
@@ -299,7 +322,13 @@ def open_direct(db: Session, *, me: str, user_id: UUID, base: str) -> dict:
     other = str(user_id)
     if other == me:
         raise AppError("validation_error", "You cannot start a chat with yourself.", 422)
-    _active_users(db, [other])
+    if is_full(db, me):
+        _active_users(db, [other], ANY_ACTIVE)  # BE-25: full people may reply to guests
+    else:
+        _active_users(db, [other], GUEST_TARGET)
+        if db.execute(text("SELECT 1 FROM dcab.chats WHERE direct_key = :k"),
+                      {"k": f"{min(me, other)}:{max(me, other)}"}).first() is None:
+            ratelimit.hit("chat_guest_new", me, 10, 3600)
     key = f"{min(me, other)}:{max(me, other)}"
     cid = db.execute(text("""INSERT INTO dcab.chats (kind, direct_key, created_by) VALUES ('direct', :k, :me)
                              ON CONFLICT (direct_key) DO NOTHING RETURNING id"""), {"k": key, "me": me}).scalar()
@@ -313,6 +342,7 @@ def open_direct(db: Session, *, me: str, user_id: UUID, base: str) -> dict:
 
 
 def create_group(db: Session, *, me: str, title: str, user_ids, base: str) -> dict:
+    _no_guests(db, me)
     title = title.strip()
     if not title:
         raise AppError("validation_error", "Give the group a name.", 422)
@@ -621,6 +651,10 @@ def send(db: Session, *, me: str, chat_id, body, attachment_id, reply_to_id, bas
     p = _participant(db, chat_id, me)
     _can_send(db, p, me)
     ratelimit.hit("chat_send", me, 60, 60)
+    if not is_full(db, me):
+        ratelimit.hit("chat_guest_send", me, 20, 60)  # BE-25
+        if attachment_id is not None:
+            raise AppError(*GUEST_NOT_ALLOWED)
     body = (body or "").strip() or None
     if body is None and attachment_id is None:
         raise AppError("validation_error", "Type a message or attach a file.", 422)
@@ -702,6 +736,7 @@ def react(db: Session, *, me: str, chat_id, message_id, emoji, base: str) -> dic
 
 
 def forward(db: Session, *, me: str, chat_id, message_id, chat_ids, base: str) -> list[dict]:
+    _no_guests(db, me)
     m = _own_message(db, me, chat_id, message_id, lock=False)
     if m["deleted_at"] is not None or m["kind"] == "system":
         raise AppError("validation_error", "This message cannot be forwarded.", 422)
@@ -721,6 +756,7 @@ def forward(db: Session, *, me: str, chat_id, message_id, chat_ids, base: str) -
 # --- files --------------------------------------------------------------------------------------------------------
 
 def upload(db: Session, *, me: str, fileobj, filename: str | None, voice: bool, base: str) -> dict:
+    _no_guests(db, me)
     ratelimit.hit("chat_upload", me, 20, 60)
     name = safe_name(filename)
     year = db.execute(text("SELECT extract(year FROM now() AT TIME ZONE 'Asia/Dhaka')::int")).scalar_one()
@@ -752,3 +788,35 @@ def file_for(db: Session, *, me: str, attachment_id) -> dict:
     if row is None:
         raise AppError("not_found", "No such file.", 404)
     return dict(row)
+
+
+# --- BE-25 guests -------------------------------------------------------------------------------------------------
+
+GUEST_DOMAIN = "@guest.invalid"
+
+
+def start_guest(db: Session, *, full_name: str, phone: str, ip, user_agent: str | None) -> tuple[dict, str]:
+    """A new guest account (no password anyone knows, never mailed) with a normal session. Every start is a
+    new guest: the phone is never used to find an earlier one. Returns ({guest, name}, session token)."""
+    import secrets
+
+    from ..core.auth import SESSION_DAYS
+    from ..core.security import hash_password, new_token, token_hash
+    from .audit import write_audit
+    email = f"guest-{secrets.token_hex(12)}{GUEST_DOMAIN}"
+    uid = db.execute(text("""INSERT INTO dcab.users (email, full_name, password_hash, role, status, email_verified_at)
+                             VALUES (:e, :n, :h, 'member', 'active', now()) RETURNING id"""),
+                     {"e": email, "n": full_name, "h": hash_password(new_token())}).scalar_one()
+    db.execute(text("INSERT INTO dcab.chat_guests (user_id, phone, ip) VALUES (:u, :p, CAST(:ip AS inet))"),
+               {"u": uid, "p": phone, "ip": ip})
+    token = new_token()
+    db.execute(text("""INSERT INTO dcab.user_sessions (user_id, token_hash, expires_at, last_seen_at, ip, user_agent)
+                       VALUES (:u, :h, now() + make_interval(days => :d), now(), CAST(:ip AS inet), :ua)"""),
+               {"u": uid, "h": token_hash(token), "d": SESSION_DAYS, "ip": ip, "ua": (user_agent or "")[:500] or None})
+    write_audit(db, "chat.guest_started", "Guest started chatting from the website", uid, "member", ip)
+    db.commit()
+    return {"guest": True, "name": full_name}, token
+
+
+def me_out(db: Session, user) -> dict:
+    return {"guest": not is_full(db, user.id), "name": user.full_name}

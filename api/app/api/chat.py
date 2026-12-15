@@ -1,30 +1,49 @@
 """BE-17 chats between people in the database (specs/backend/17_chat.md). Everything needs a sign-in;
-a chat, message or file the person is not part of is 404."""
+a chat, message or file the person is not part of is 404. BE-25: POST /guest starts a guest (no login)."""
 from datetime import datetime
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from ..core import storage
-from ..core.auth import CurrentUser, api_base, require_user
+from ..core import ratelimit, storage
+from ..core.auth import CurrentUser, api_base, client_ip, optional_user, require_user, set_session_cookie
 from ..core.errors import AppError
 from ..db import get_db
-from ..schemas.chat import (AttachmentOut, BlockIn, ChatDetail, ChatList, ChatSummary, DirectIn, EditIn, ForwardIn,
-                            GroupIn, MessageOut, MessagePage, PeoplePage, ReactionIn, RoleIn, SendIn, SettingsIn,
-                            TitleIn, UnreadOut, UsersIn)
+from ..schemas.chat import (AttachmentOut, BlockIn, ChatDetail, ChatList, ChatMeOut, ChatSummary, DirectIn, EditIn,
+                            ForwardIn, GroupIn, GuestIn, MessageOut, MessagePage, PeoplePage, ReactionIn, RoleIn,
+                            SendIn, SettingsIn, TitleIn, UnreadOut, UsersIn)
 from ..services import chat_service as svc
 
 router = APIRouter(prefix="/v1/chat", tags=["chat"])
 
 
 def chat_user(user: CurrentUser = Depends(require_user), db: Session = Depends(get_db)) -> CurrentUser:
-    """BE-21: the chat is for DCAB staff and active members only."""
+    """BE-25: every active account may chat (guests one to one); require_user already checks it is active."""
     if not svc.may_chat(db, user.id):
         raise AppError("chat_members_only", "Chat is for DCAB members and staff. It opens once your membership "
                                             "is approved.", 403)
     return user
+
+
+@router.post("/guest", response_model=ChatMeOut)
+def guest(body: GuestIn, request: Request, response: Response, db: Session = Depends(get_db),
+          user: CurrentUser | None = Depends(optional_user)):
+    """BE-25: chat without login: a new guest with a normal session cookie. Signed-in people use their account."""
+    if user is not None:
+        raise AppError("already_signed_in", "You are signed in already. Open Chats to start chatting.", 409)
+    ip = client_ip(request)
+    ratelimit.hit("chat-guest-ip", ip, 5, 3600)
+    out, token = svc.start_guest(db, full_name=body.full_name, phone=body.phone, ip=ip,
+                                 user_agent=request.headers.get("user-agent"))
+    set_session_cookie(response, token)
+    return out
+
+
+@router.get("/me", response_model=ChatMeOut)
+def me(user: CurrentUser = Depends(chat_user), db: Session = Depends(get_db)):
+    return svc.me_out(db, user)
 
 
 @router.get("/people", response_model=PeoplePage)

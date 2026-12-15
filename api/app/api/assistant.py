@@ -38,7 +38,7 @@ def whatsapp(lang: Literal["en", "bn"] = Query("en"), db: Session = Depends(get_
     """BE-23: the WhatsApp support numbers, only for people allowed in Chats (active members and staff);
     everyone else gets an empty list. text is the ready message the link opens WhatsApp with."""
     raw = get_setting(db, "whatsapp.numbers")
-    if user is None or not raw or not chat_service.may_chat(db, user.id):
+    if user is None or not raw or not chat_service.is_full(db, user.id):  # BE-25: guests get no numbers
         return {"numbers": [], "text": ""}
     try:
         lines = whatsapp_lines(raw)

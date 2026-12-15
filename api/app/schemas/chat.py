@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ChatKind = Literal["direct", "group"]
 ParticipantRole = Literal["admin", "member"]
@@ -194,3 +194,28 @@ class ForwardIn(_In):
 
 class BlockIn(_In):
     blocked: bool
+
+
+class GuestIn(_In):
+    """BE-25: start chatting without login: a name and a Bangladesh mobile number."""
+    full_name: str = Field(min_length=2, max_length=80)
+    phone: str = Field(min_length=11, max_length=20)
+
+    @field_validator("full_name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("enter your name")
+        return v
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, v: str) -> str:
+        from ..core.security import normalise_phone
+        return normalise_phone(v)
+
+
+class ChatMeOut(_Out):
+    guest: bool
+    name: str

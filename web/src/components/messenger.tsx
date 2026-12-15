@@ -151,6 +151,12 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   // BE-21: the chat is for DCAB staff and active members; the API answers 403 to anyone else.
   const [denied, setDenied] = useState(false);
+  // BE-25 (specs/backend/25_guest_chat.md): visitors chat without login as guests (one to one, text only)
+  const [guest, setGuest] = useState(false);
+  const [gName, setGName] = useState("");
+  const [gPhone, setGPhone] = useState("");
+  const [gBusy, setGBusy] = useState(false);
+  const [gErr, setGErr] = useState("");
   const [view, setView] = useState<View>("list");
   const [chats, setChats] = useState<ChatS[]>([]);
   const [archived, setArchived] = useState(false);
@@ -194,6 +200,26 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
   useEffect(() => {
     getMe().then(setMe, () => setMe(null));
   }, []);
+  useEffect(() => {
+    if (!me) return;
+    api<{ guest: boolean }>("/v1/chat/me").then(
+      (r) => setGuest(r.guest),
+      () => setGuest(false),
+    );
+  }, [me]);
+  const startGuest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGBusy(true);
+    setGErr("");
+    try {
+      await api("/v1/chat/guest", { method: "POST", json: { full_name: gName, phone: gPhone } });
+      setMe(await getMe());
+    } catch (x) {
+      setGErr(x instanceof Error ? x.message : "Could not start the chat. Please try again.");
+    } finally {
+      setGBusy(false);
+    }
+  };
 
   // Badge: unread chats (muted ones left out), also while the tab is closed.
   useEffect(() => {
@@ -574,12 +600,18 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
       <div className="mv-empty mv-signin">
         <div className="mv-hero">💬</div>
         <b>Chat with DCAB members and staff</b>
-        <p className="mute">Message people one to one or in groups, and share photos, documents and voice messages.</p>
-        <a className="btn" href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname)}`}>
-          Sign in to chat
-        </a>
-        <a className="mute" href="/register" style={{ fontSize: 13 }}>
-          No account? Register
+        <p className="mute">No login needed: type your name and mobile number to start.</p>
+        <form onSubmit={startGuest} style={{ display: "grid", gap: 8, width: "min(300px, 100%)" }}>
+          <input className="field" style={{ margin: 0 }} required minLength={2} maxLength={80} placeholder="Your name" aria-label="Your name" value={gName} onChange={(e) => setGName(e.target.value)} />
+          <input className="field" style={{ margin: 0 }} required inputMode="tel" maxLength={20} placeholder="Mobile number, e.g. 01712345678" aria-label="Mobile number" value={gPhone} onChange={(e) => setGPhone(e.target.value)} />
+          {gErr && <small style={{ color: "#a32b2b" }}>{gErr}</small>}
+          <button className="btn" disabled={gBusy}>
+            {gBusy ? "Starting…" : "Start chatting"}
+          </button>
+        </form>
+        <small className="mute" style={{ maxWidth: 300 }}>The people you message see your name and mobile number.</small>
+        <a className="mute" href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname)}`} style={{ fontSize: 13 }}>
+          DCAB member? Sign in
         </a>
       </div>
     );
@@ -604,9 +636,11 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
       <div className="mv-bar">
         <b>{archived ? "Archived" : "Chats"}</b>
         <span className="mv-acts">
-          <button type="button" className="mv-ib" title="New group" onClick={() => (setView("group"), setPq(""), setPicked([]), setGTitle(""))}>
-            <Avatar name="g" group size={22} />
-          </button>
+          {!guest && (
+            <button type="button" className="mv-ib" title="New group" onClick={() => (setView("group"), setPq(""), setPicked([]), setGTitle(""))}>
+              <Avatar name="g" group size={22} />
+            </button>
+          )}
           <button type="button" className="mv-ib mv-fabn" title="New chat" onClick={() => (setView("new"), setPq(""))}>
             {Icon.plus}
           </button>
@@ -705,12 +739,14 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
         {header("New chat", "People in DCAB")}
         {pickPeople}
         <div className="mv-items">
-          <button type="button" className="mv-row" onClick={() => (setView("group"), setPicked([]))}>
-            <Avatar name="New group" group size={42} />
-            <span className="mv-rmain">
-              <b>New group</b>
-            </span>
-          </button>
+          {!guest && (
+            <button type="button" className="mv-row" onClick={() => (setView("group"), setPicked([]))}>
+              <Avatar name="New group" group size={42} />
+              <span className="mv-rmain">
+                <b>New group</b>
+              </span>
+            </button>
+          )}
           {people.map((p) => <PersonRow key={p.id} p={p} onClick={() => startDirect(p)} />)}
           {people.length === 0 && <p className="mv-empty mute">No one found.</p>}
         </div>
@@ -992,7 +1028,7 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
                             )}
                             {canSend && <button type="button" onClick={() => (setMenu(null), setReply(m), setEditing(null), input.current?.focus())}>Reply</button>}
                             {m.body && <button type="button" onClick={() => (setMenu(null), navigator.clipboard?.writeText(m.body || ""))}>Copy</button>}
-                            <button type="button" onClick={() => (setMenu(null), setFwd(m), setFwdTo([]), setView("forward"))}>Forward</button>
+                            {!guest && <button type="button" onClick={() => (setMenu(null), setFwd(m), setFwdTo([]), setView("forward"))}>Forward</button>}
                             {a && <a href={`${a.url}?download=1`} download={a.file_name} onClick={() => setMenu(null)}>Download</a>}
                             {m.mine && m.kind === "text" && now - new Date(m.created_at).getTime() < 15 * 60000 && (
                               <button type="button" onClick={() => (setMenu(null), setEditing(m), setReply(null), setText(m.body || ""), input.current?.focus())}>Edit</button>
@@ -1104,7 +1140,7 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
                 <button type="button" className="mv-ib" aria-label="Emoji" onClick={() => setEmojiOpen((o) => !o)}>
                   {Icon.smile}
                 </button>
-                {!editing && (
+                {!editing && !guest && (
                   <button type="button" className="mv-ib" aria-label="Attach a file" onClick={() => fileIn.current?.click()}>
                     {Icon.clip}
                   </button>
@@ -1143,7 +1179,7 @@ export function Messenger({ active, onUnread }: { active: boolean; onUnread: (n:
                     }
                   }}
                 />
-                {text.trim() || editing ? (
+                {text.trim() || editing || guest ? (
                   <button type="button" className="mv-send" aria-label={editing ? "Save" : "Send"} onClick={submit}>
                     {editing ? "✓" : Icon.send}
                   </button>

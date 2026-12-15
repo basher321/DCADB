@@ -20,7 +20,7 @@ from ..integrations import mailer, sms
 from .templates import TemplateMissing, render_email, render_sms
 
 log = logging.getLogger("dcab.outbox")
-SAMPLE_DOMAINS = ("@example.test", "@test.invalid")
+SAMPLE_DOMAINS = ("@example.test", "@test.invalid", "@guest.invalid")  # BE-25: chat guests have no real email
 BACKOFF_MINUTES = (1, 5, 15, 60, 240)
 MAX_ATTEMPTS = 10
 LEASE_MINUTES = 10
