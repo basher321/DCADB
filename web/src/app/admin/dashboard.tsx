@@ -59,6 +59,7 @@ function chipHref(c: string, me: Me): string | null {
     map.Gallery = "/admin/content?tab=gallery";
   }
   if (can(me, "categories")) map.Categories = "/admin/content?tab=types";
+  if (can(me, "members_view")) map["Member database"] = "/admin/members"; // BE-24: WhatsApp each member
   if (can(me, "committees")) {
     map["Executive committee"] = "/admin/committees";
     map["Sub committees"] = "/admin/committees";

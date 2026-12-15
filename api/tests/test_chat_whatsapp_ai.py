@@ -191,3 +191,15 @@ def test_ai_routed_topic_without_an_ai_answer_keeps_the_database_answer(client, 
 def test_keyword_questions_never_reach_the_ai(client, providers):
     _, seen = providers
     assert ask(client, "membership fees")["topic"] is not None and seen == []
+
+
+# --- BE-24: members' mobile numbers on the admin members list --------------------------------------------------------
+
+def test_admin_member_list_has_the_mobile_number_for_staff_only(client, db, signed_in, make_member):
+    m = make_member()
+    db.execute(text("UPDATE dcab.users SET phone = '+8801712000111' WHERE id = :u"), {"u": m["user_id"]})
+    _, _, fin = signed_in("finance")  # finance may view members (BE-18 defaults)
+    rows = client.get(f"/v1/admin/members?q={m['member_no']}", headers=fin).json()["items"]
+    assert [r["phone"] for r in rows] == ["+8801712000111"]
+    assert client.get("/v1/admin/members", headers=m["headers"]).status_code == 403
+    assert client.get("/v1/admin/members").status_code == 401

@@ -232,6 +232,7 @@ class AdminMemberRow(_Out):
     member_no: str
     full_name: str
     email: str
+    phone: str | None = None  # BE-24: for WhatsApp on the admin members page
     category_name: str
     status: MemberStatus
     division: str | None

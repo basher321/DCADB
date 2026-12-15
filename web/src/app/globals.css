@@ -539,6 +539,7 @@ header{display:flex}
 .cwabar{display:flex;justify-content:center;padding:8px 10px 0}
 .chip.cwa{display:inline-flex;align-items:center;gap:6px;background:#25d366;border-color:#25d366;color:#fff;font-weight:600}
 .chip.cwa:hover{background:#1ebe5b}
+.chip.cwa.done{background:#8fd3a8;border-color:#8fd3a8}
 .ctabs button{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--mute);transition:background .2s,color .2s}
 .ctabs button.on{background:var(--s);color:var(--ink);box-shadow:0 2px 8px -3px #13294b40}
 .ctab-chats[hidden]{display:none}

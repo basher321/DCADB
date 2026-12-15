@@ -173,7 +173,9 @@ def admin_list(db: Session, *, q, status, category, division, expiring_within_da
     base = """FROM dcab.members m JOIN dcab.membership_categories c ON c.id = m.category_id
               JOIN dcab.users u ON u.id = m.user_id"""
     total = db.execute(text(f"SELECT count(*) {base} {where}"), params).scalar_one()
-    rows = db.execute(text(f"""SELECT m.id, m.member_no, m.display_name AS full_name, u.email, c.name AS category_name,
+    # BE-24: the mobile number too, for the WhatsApp buttons on the admin members page
+    rows = db.execute(text(f"""SELECT m.id, m.member_no, m.display_name AS full_name, u.email, u.phone,
+                                      c.name AS category_name,
                                       m.status, m.division, m.valid_until, m.joined_on
                                {base} {where} ORDER BY m.member_no LIMIT :limit OFFSET :offset"""),
                       {**params, "limit": limit, "offset": offset(page, limit)}).mappings().all()
