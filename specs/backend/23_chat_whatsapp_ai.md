@@ -91,6 +91,8 @@ No new package.
   On a computer the button opens https://web.whatsapp.com/send?phone=..&text=..
   directly (owner 2026-12-15: through wa.me, WhatsApp Web showed the ready text
   twice); phones use the wa.me link from the API.
+  Each button shows its label and the number (owner 2026-12-15: "I can't find any
+  WhatsApp number"), e.g. "Founder & President · +880 1767-279479".
 
 Tests: db 20_whatsapp/t01 (key accepted as not secret, refused as secret);
 api: the setting check (good lines normalised, bad lines 422, 7 lines 422);

@@ -147,7 +147,10 @@ export function Chat() {
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
       ? n.link
       : `https://web.whatsapp.com/send?phone=${n.number}&text=${encodeURIComponent(wa?.text || "")}`;
-  const waActions = (): Action[] => (wa?.numbers || []).map((n) => ({ label: `WhatsApp: ${n.label}`, kind: "link", value: waHref(n) }));
+  // the number itself is shown on the button: 8801767279479 -> +880 1767-279479
+  const waShow = (d: string) => (/^8801\d{9}$/.test(d) ? `+880 ${d.slice(3, 7)}-${d.slice(7)}` : `+${d}`);
+  const waActions = (): Action[] =>
+    (wa?.numbers || []).map((n) => ({ label: `${n.label} · ${waShow(n.number)}`, kind: "link", value: waHref(n) }));
 
   const blocksOf = (b: string | Block[]): Block[] => (typeof b === "string" ? [{ type: "text", text: b }] : b);
   const io: Io = {
