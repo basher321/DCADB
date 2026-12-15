@@ -54,8 +54,9 @@ No new package.
   same order, only when llm.enabled and a key exist) are asked to answer
   from DCAB facts: the plain-text answers of the about, leadership,
   committees, fees, apply, events, training, publications, partners,
-  organizations, news, contact and directory-count builders (database rows,
-  at most 12000 characters). Rules in the prompt: use only these facts; at
+  organizations, news, contact and directory-count builders, plus member
+  benefits (each type's benefits and the home page's member benefits setting)
+  (database rows, at most 12000 characters). Rules in the prompt: use only these facts; at
   most 150 words; reply in Bangla when lang=bn, English when lang=en, else
   the question's language; plain text; if the facts do not answer, reply
   exactly NO_ANSWER. The reply is shown as a text block titled "AI" plus a

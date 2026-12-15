@@ -166,6 +166,7 @@ def test_ai_off_keeps_the_old_fallback(client, monkeypatch):
 def test_facts_come_from_the_database_builders(db):
     f = agent_service.facts(db, "https://api.example")
     assert f.startswith("[About DCAB]") and "[Membership types and fees]" in f and len(f) <= agent_service.MAX_FACTS
+    assert "[Member benefits]" in f
 
 
 def test_ai_routed_topic_gets_an_ai_answer_with_the_topic_cards(client, providers):

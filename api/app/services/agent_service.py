@@ -405,7 +405,19 @@ def facts(db: Session, base: str) -> str:
     for t in FACT_TOPICS:
         out, _ = BUILDERS[t](db, base, "")
         parts.append(f"[{label(t)}] {out[:1500]}")
+    parts.append("[Member benefits] " + benefits_text(db)[:1500])
     return "\n".join(parts)[:MAX_FACTS]
+
+
+def benefits_text(db: Session) -> str:
+    """BE-23: what members get, from the membership types and the home page's member benefits setting."""
+    from .settings_service import public
+    by_type = [f"{r['name']}: " + ", ".join(str(b) for b in r["benefits"]) for r in _categories(db) if r["benefits"]]
+    home = public(db).get("home.member_benefits")
+    general = [f"{b.get('title')} ({b.get('text')})" if b.get("text") else str(b.get("title"))
+               for b in (home if isinstance(home, list) else []) if isinstance(b, dict) and b.get("title")]
+    out = ("All members: " + "; ".join(general) + ". " if general else "") + "; ".join(by_type)
+    return out or "Not published."
 
 
 def topic_of_label(name: str | None) -> str | None:
