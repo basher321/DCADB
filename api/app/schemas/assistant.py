@@ -23,6 +23,7 @@ class _Out(BaseModel):
 class AskIn(_In):
     question: str = Field(min_length=1, max_length=500)
     previous_topic: str | None = Field(None, max_length=200)  # the topic of the last answer: follow-ups keep it
+    lang: Literal["en", "bn"] | None = None  # BE-23: the language the visitor chose in the chat
 
     @field_validator("question")
     @classmethod
@@ -61,6 +62,18 @@ class Block(_Out):
     actions: list[Action] | None = None
     code: str | None = None
     token: str | None = None
+
+
+class WhatsAppNumber(_Out):
+    """BE-23: one WhatsApp support number; link opens WhatsApp with the ready message."""
+    label: str
+    number: str
+    link: str
+
+
+class WhatsAppOut(_Out):
+    numbers: list[WhatsAppNumber]
+    text: str
 
 
 class ConfirmIn(_In):

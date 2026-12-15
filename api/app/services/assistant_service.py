@@ -18,6 +18,9 @@ from .audit import write_audit
 
 log = logging.getLogger("dcab.assistant")
 FALLBACK = "Sorry, I have no answer for that. Ask about members, fees, events, leadership or how to apply."
+# BE-23: the same fallback in Bangla when the visitor chose Bangla
+FALLBACK_BN = "দুঃখিত, এ বিষয়ে আমার কাছে উত্তর নেই। সদস্য, ফি, ইভেন্ট, নেতৃত্ব বা আবেদন করার নিয়ম সম্পর্কে জিজ্ঞেস করুন।"
+AI_TOPIC = "AI answer"
 NO_EVENTS = "There are no upcoming events right now."
 WORD = re.compile(r"[\wঀ-৿]+")  # Bengali vowel signs are combining marks; \w alone would split on them
 ANSWER_COLUMNS = "id, topic, keywords, answer, answer_source, display_order AS \"order\", is_active, created_at, updated_at"
@@ -131,9 +134,10 @@ def _follow_up(db: Session, previous: str | None, question: str, base: str):
     return agent.directory_list(db, base) if agent.wants_list(words(question)) else None
 
 
-def ask(db: Session, question: str, base: str = "", previous_topic: str | None = None) -> dict:
+def ask(db: Session, question: str, base: str = "", previous_topic: str | None = None, lang: str | None = None) -> dict:
     """BE-16: every answer is database data. Staff answers first (their text, with cards for fees and events),
-    then the built-in topics; with no keyword match an AI provider may only pick the topic."""
+    then the built-in topics; with no keyword match an AI provider picks the topic. BE-23: a question that
+    fits no topic ("other") gets an answer an AI provider writes from DCAB's facts only."""
     from . import agent_service as agent
     answers = active_answers(db)
     best, best_score = choose(answers, question)
@@ -165,14 +169,24 @@ def ask(db: Session, question: str, base: str = "", previous_topic: str | None =
             return {"answer": follow[0], "topic": agent.label("directory"),
                     "suggestions": topic_suggestions(agent.label("directory")), "blocks": follow[1]}
     if tid is None:
-        route = llm_route(db, question)  # BE-16: only when the super admin turned it on; picks a topic only
+        route = llm_route(db, question)  # BE-16: only when the super admin turned it on
         if route and route["topic"] != "other":
             tid, query = route["topic"], route["query"] if route["topic"] == "directory" else ""
+        elif route:  # BE-23: no topic fits; an AI provider may write the answer from DCAB's facts only
+            from . import llm_service
+            written = llm_service.answer_from_facts(db, question, agent.facts(db, base), lang)
+            if written:
+                log.info("assistant answered", extra={"assistant": "ai"})
+                return {"answer": written["answer"], "topic": AI_TOPIC, "suggestions": topic_suggestions(None),
+                        "blocks": [{"type": "text", "title": "AI", "text": written["answer"]},
+                                   {"type": "actions", "actions": [{"label": "Contact page", "kind": "link",
+                                                                    "value": "/contact"}]}]}
     if tid is None:
         db.execute(text("INSERT INTO dcab.assistant_unanswered (question) VALUES (:q)"), {"q": question})
         db.commit()
         log.info("assistant answered", extra={"assistant": "fallback"})
-        return {"answer": FALLBACK, "topic": None, "suggestions": [], "blocks": agent.fallback_blocks(FALLBACK)}
+        out = FALLBACK_BN if lang == "bn" else FALLBACK
+        return {"answer": out, "topic": None, "suggestions": [], "blocks": agent.fallback_blocks(out)}
     out, blocks = agent.answer(db, tid, base, query)
     log.info("assistant answered", extra={"assistant": tid})
     return {"answer": out, "topic": agent.label(tid), "suggestions": topic_suggestions(agent.label(tid)),

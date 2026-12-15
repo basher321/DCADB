@@ -18,8 +18,41 @@ import { api } from "@/lib/api";
 // specs/web/02_chat_apply.md: an "apply" button starts the application as a conversation (chat-apply.ts): the
 // assistant asks one question at a time, takes answers and files, reports mismatches, submits and then tells
 // the applicant the status. "Use the form instead" still opens the form above inside the chat.
-const FALLBACK = "Sorry, the assistant is not available right now. Please use the Contact page.";
-const GREETING = "Hi! Ask me anything about DCAB.";
+// BE-23 (specs/backend/23_chat_whatsapp_ai.md): English / Bangla switch, suggested questions on the greeting,
+// minimize and close, AI-written answers (lang is sent), and WhatsApp support numbers for members and staff.
+type Lang = "en" | "bn";
+const T = {
+  en: {
+    greeting: "Hi! Ask me anything about DCAB.",
+    suggest: ["Membership fees", "How to apply", "Upcoming events", "Leadership", "Contact"],
+    fallback: "Sorry, the assistant is not available right now. Please use the Contact page.",
+    placeholder: "Type a question",
+    send: "Send",
+    looking: "Looking it up…",
+    whatsapp: "WhatsApp support",
+    waPick: "Chat with DCAB on WhatsApp:",
+    other: "বাংলা",
+    otherLabel: "Switch to Bangla",
+    minimize: "Minimize",
+    close: "Close",
+  },
+  bn: {
+    greeting: "আসসালামু আলাইকুম! DCAB সম্পর্কে যেকোনো প্রশ্ন করুন।",
+    suggest: ["সদস্য ফি কত", "আবেদন কীভাবে করব", "ইভেন্ট", "নেতৃত্ব", "যোগাযোগের ঠিকানা"],
+    fallback: "দুঃখিত, এখন সহকারী পাওয়া যাচ্ছে না। অনুগ্রহ করে যোগাযোগ পাতা ব্যবহার করুন।",
+    placeholder: "আপনার প্রশ্ন লিখুন",
+    send: "পাঠান",
+    looking: "খোঁজা হচ্ছে…",
+    whatsapp: "হোয়াটসঅ্যাপ সাপোর্ট",
+    waPick: "হোয়াটসঅ্যাপে DCAB-এর সাথে কথা বলুন:",
+    other: "EN",
+    otherLabel: "Switch to English",
+    minimize: "ছোট করুন",
+    close: "বন্ধ করুন",
+  },
+} as const;
+type WhatsApp = { numbers: { label: string; number: string; link: string }[]; text: string };
+const greet = (lang: Lang): Msg => ({ u: false, blocks: [{ type: "text", text: T[lang].greeting }], suggestions: [...T[lang].suggest] });
 /** "What is my application status?" and similar questions answer from the applicant's own application. */
 const STATUS_QUESTION = /\b(my\s+application|application\s+status|status\s+of\s+(my\s+)?application|my\s+status)\b|আবেদনের\s*(অবস্থা|স্ট্যাটাস)/i;
 
@@ -70,7 +103,11 @@ export function Chat() {
   const [tab, setTab] = useState<"ai" | "chats">("ai");
   const [unread, setUnread] = useState(0);
   const onUnread = useCallback((n: number) => setUnread(n), []);
-  const [msgs, setMsgs] = useState<Msg[]>([{ u: false, blocks: [{ type: "text", text: GREETING }] }]);
+  const [lang, setLang] = useState<Lang>("en");
+  const t = T[lang];
+  const [msgs, setMsgs] = useState<Msg[]>([greet("en")]);
+  const [wa, setWa] = useState<WhatsApp | null>(null); // BE-23: members and staff only (empty for others)
+  const [waOpen, setWaOpen] = useState(false);
   const [v, setV] = useState("");
   const [busy, setBusy] = useState(false);
   const [applying, setApplying] = useState<string | null>(null); // membership type code ("" = choose in the form)
@@ -85,7 +122,26 @@ export function Chat() {
 
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [msgs, busy, want]);
+  }, [msgs, busy, want, waOpen]);
+
+  // BE-23: the chosen language is kept on this device; a greeting not yet answered follows it
+  useEffect(() => {
+    const saved = window.localStorage.getItem("dcab.chat.lang");
+    if (saved === "bn") switchLang("bn");
+  }, []);
+  const switchLang = (l: Lang) => {
+    setLang(l);
+    window.localStorage.setItem("dcab.chat.lang", l);
+    setMsgs((m) => (m.length === 1 && !m[0].u ? [greet(l)] : m));
+  };
+  // BE-23: WhatsApp numbers when the panel opens (the API gives them only to members and staff)
+  useEffect(() => {
+    if (!open) return;
+    api<WhatsApp>(`/v1/assistant/whatsapp?lang=${lang}`)
+      .then(setWa)
+      .catch(() => setWa(null));
+  }, [open, lang]);
+  const waActions = (): Action[] => (wa?.numbers || []).map((n) => ({ label: `WhatsApp: ${n.label}`, kind: "link", value: n.link }));
 
   const blocksOf = (b: string | Block[]): Block[] => (typeof b === "string" ? [{ type: "text", text: b }] : b);
   const io: Io = {
@@ -152,12 +208,15 @@ export function Chat() {
     setMsgs((m) => [...m, { u: true, t: q }]);
     setV("");
     setBusy(true);
-    api<Ask>("/v1/assistant/ask", { method: "POST", json: { question: q, previous_topic: topic.current } })
+    api<Ask>("/v1/assistant/ask", { method: "POST", json: { question: q, previous_topic: topic.current, lang } })
       .then((r) => {
         if (r.topic) topic.current = r.topic;
-        setMsgs((m) => [...m, { u: false, blocks: r.blocks?.length ? r.blocks : [{ type: "text", text: r.answer }], suggestions: r.suggestions }]);
+        const blocks: Block[] = r.blocks?.length ? r.blocks : [{ type: "text", text: r.answer }];
+        // BE-23: no answer -> members and staff are offered WhatsApp support
+        if (!r.topic && waActions().length) blocks.push({ type: "actions", actions: waActions() });
+        setMsgs((m) => [...m, { u: false, blocks, suggestions: r.suggestions }]);
       })
-      .catch((err) => setMsgs((m) => [...m, textMsg(err?.status === 429 ? err.message : FALLBACK)]))
+      .catch((err) => setMsgs((m) => [...m, textMsg(err?.status === 429 ? err.message : t.fallback)]))
       .finally(() => setBusy(false));
   };
 
@@ -169,8 +228,18 @@ export function Chat() {
     setBusy(true);
     api<Ask>("/v1/assistant/command/confirm", { method: "POST", json: { token } })
       .then((r) => setMsgs((m) => [...m, { u: false, blocks: r.blocks?.length ? r.blocks : [{ type: "text", text: r.answer }] }]))
-      .catch((err) => setMsgs((m) => [...m, textMsg(err instanceof Error ? err.message : FALLBACK)]))
+      .catch((err) => setMsgs((m) => [...m, textMsg(err instanceof Error ? err.message : t.fallback)]))
       .finally(() => setBusy(false));
+  };
+
+  // BE-23: minimize keeps the conversation; close also starts a new one (not while an application runs)
+  const close = () => {
+    setOpen(false);
+    setWaOpen(false);
+    if (guide || applying !== null || busy) return;
+    setMsgs([greet(lang)]);
+    setDecided({});
+    topic.current = null;
   };
 
   const act = (a: Action) => {
@@ -303,9 +372,19 @@ export function Chat() {
               Back to chat
             </button>
           ) : (
-            <button type="button" className="mini" aria-label="Close" onClick={() => setOpen(false)}>
-              ✕
-            </button>
+            <span className="cbtns">
+              {tab === "ai" && (
+                <button type="button" className="mini clang" aria-label={t.otherLabel} title={t.otherLabel} onClick={() => switchLang(lang === "en" ? "bn" : "en")}>
+                  {t.other}
+                </button>
+              )}
+              <button type="button" className="mini" aria-label={t.minimize} title={t.minimize} onClick={() => setOpen(false)}>
+                –
+              </button>
+              <button type="button" className="mini" aria-label={t.close} title={t.close} onClick={close}>
+                ✕
+              </button>
+            </span>
           )}
         </div>
         <div className="ctab-chats" hidden={tab !== "chats"}>
@@ -336,8 +415,24 @@ export function Chat() {
                   </div>
                 ),
               )}
-              {working && <div className="m bot mute">{guide ? "Checking…" : "Looking it up…"}</div>}
+              {working && <div className="m bot mute">{guide ? "Checking…" : t.looking}</div>}
+              {waOpen && !!wa?.numbers.length && (
+                <div className="m bot">
+                  <p>{t.waPick}</p>
+                  <div className="cacts">{waActions().map((a, j) => button(a, j, "chip cwa"))}</div>
+                </div>
+              )}
             </div>
+            {!!wa?.numbers.length && !guide && (
+              <div className="cwabar">
+                <button type="button" className="chip cwa" aria-expanded={waOpen} onClick={() => setWaOpen((o) => !o)}>
+                  <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="currentColor">
+                    <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.8-1.2s.2-1.1.1-1.2-.2-.2-.4-.3Z" />
+                  </svg>
+                  {t.whatsapp}
+                </button>
+              </div>
+            )}
             <form
               style={{ display: "flex", gap: 6, padding: 10, borderTop: "1px solid var(--line)" }}
               onSubmit={(e) => {
@@ -365,7 +460,7 @@ export function Chat() {
                 className="field"
                 type={want === "password" ? "password" : "text"}
                 autoComplete={want === "password" ? "current-password" : "off"}
-                placeholder={want === "file" ? "Tap 📎 to choose the file" : want ? "Type your answer" : "Type a question"}
+                placeholder={want === "file" ? "Tap 📎 to choose the file" : want ? "Type your answer" : t.placeholder}
                 aria-label={want ? "Your answer" : "Your question"}
                 style={{ margin: 0 }}
                 maxLength={want === "password" ? 128 : 500}
@@ -373,7 +468,7 @@ export function Chat() {
                 onChange={(e) => setV(e.target.value)}
               />
               <button className="btn" disabled={working}>
-                Send
+                {t.send}
               </button>
             </form>
           </>

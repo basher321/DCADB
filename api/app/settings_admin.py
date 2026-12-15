@@ -56,8 +56,32 @@ SETTINGS: dict[str, tuple[str, str, bool, str | None, int]] = {
     "brand.signatory_name": ("Name printed under the signature on certificates", "brand", False, None, 120),
     "brand.signatory_title": ("Title printed under the signature", "brand", False, None, 120),
     "brand.signature_key": ("Signature image (upload it with the signature button)", "brand", False, None, 300),
+    # BE-23: WhatsApp support numbers for members in the website chat, one "Label: number" per line
+    "whatsapp.numbers": ("WhatsApp numbers, one per line as Label: number (for example Membership: 01712345678)",
+                         "whatsapp", False, None, 600),
 }
 UPLOAD_ONLY = {"brand.signature_key"}  # set by the upload route, never typed in
+
+
+WHATSAPP_LINE = re.compile(r"([^:\n]{1,40}):\s*(\+?(?:88)?01[3-9][0-9]{8})")
+
+
+def whatsapp_lines(value: str) -> list[dict]:
+    """BE-23: 1 to 6 lines "Label: number" -> [{"label", "number"}] with numbers as 8801XXXXXXXXX.
+    Raises ValueError for anything else."""
+    out = []
+    for line in (value or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m = WHATSAPP_LINE.fullmatch(re.sub(r"(?<=\d)[\s-]+(?=\d)", "", line))
+        if not m or not m.group(1).strip():
+            raise ValueError("write each line as Label: 01XXXXXXXXX")
+        digits = m.group(2).lstrip("+")
+        out.append({"label": m.group(1).strip(), "number": digits if digits.startswith("88") else "88" + digits})
+    if not 1 <= len(out) <= 6:
+        raise ValueError("enter 1 to 6 numbers")
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -119,6 +143,11 @@ def put_setting(body: SettingIn, request: Request, key: str = Path(max_length=60
     if key.endswith("_number") and value:
         digits = re.sub(r"[\s-]", "", value)
         value = "+88" + digits if digits.startswith("01") else digits
+    if key == "whatsapp.numbers" and value:
+        try:
+            value = "\n".join(f"{w['label']}: {w['number']}" for w in whatsapp_lines(value))
+        except ValueError as e:
+            raise HTTPException(422, f"{label}: {e}") from None
     if value:
         if len(value) > max_len or (pattern and not re.fullmatch(pattern, value)):
             raise HTTPException(422, f"{label}: this value is not valid")

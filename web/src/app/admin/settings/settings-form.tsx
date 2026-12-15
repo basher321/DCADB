@@ -8,7 +8,7 @@ import { ContactTab, HomeTab } from "./website-tabs";
 type Setting = {
   key: string;
   label: string;
-  group: "mail" | "sslcommerz" | "payments" | "llm" | "brand";
+  group: "mail" | "sslcommerz" | "payments" | "llm" | "brand" | "whatsapp";
   secret: boolean;
   is_set: boolean;
   value: string | null;
@@ -60,7 +60,7 @@ function Field({ s, onSaved }: { s: Setting; onSaved: (s: Partial<Setting> & { k
       setBusy(false);
     }
   };
-  const multi = s.key === "payments.bank_details";
+  const multi = s.key === "payments.bank_details" || s.key === "whatsapp.numbers";
   const choice = s.key === "llm.enabled" ? ["true", "false"] : s.key === "sslcommerz.mode" ? ["sandbox", "live"] : s.key === "mail.smtp_security" ? ["ssl", "starttls", "none"] : null;
   return (
     <div style={{ marginBottom: 14 }}>
@@ -358,7 +358,11 @@ const GROUP_TEXT: Record<string, [string, string]> = {
   mail: ["Email sending", "The mail account the website sends from (account confirmations, password resets, receipts). From cPanel: Email Accounts, Connect Devices."],
   llm: [
     "AI assistant (Claude, OpenAI, Groq, Gemini)",
-    "The chat assistant answers only from DCAB's own database: leadership, committees, membership types and fees, the member directory, how to apply, events, training, publications and partners. When this is on, a question its keywords miss is sent to the AI providers in the order below, only to work out which of those topics it is about; if one provider fails the next one takes over. The AI never writes the answer. Only the question is sent; API keys are stored encrypted and never shown again.",
+    "The chat assistant answers only from DCAB's own database: leadership, committees, membership types and fees, the member directory, how to apply, events, training, publications and partners. When this is on, a question its keywords miss is sent to the AI providers in the order below to work out which of those topics it is about; if it fits none, the AI writes a short answer (in English or Bangla) using only DCAB's own data, or says it does not know. If one provider fails the next one takes over. Only the question and DCAB's public data are sent; API keys are stored encrypted and never shown again.",
+  ],
+  whatsapp: [
+    "WhatsApp support",
+    "Members and staff see a WhatsApp support button in the website chat. Each number opens WhatsApp with a ready message (their name and member number). Write one number per line as Label: number, for example Membership: 01712345678. Up to 6 numbers; leave empty to hide the button.",
   ],
 };
 
@@ -566,6 +570,11 @@ export function SettingsForm() {
             </>
           }
         />
+      )}
+      {current === "AI assistant" && (
+        <div style={{ marginTop: 16 }}>
+          <GroupCard group="whatsapp" settings={settings} saved={saved} />
+        </div>
       )}
     </>
   );

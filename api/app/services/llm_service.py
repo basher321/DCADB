@@ -5,9 +5,10 @@ Off unless the super admin turns it on in Settings (llm.enabled = true) and ente
 Google Gemini (HTTPS with httpx). They are tried in llm.order; any error, timeout, refusal or unusable
 reply moves on to the next one (failover).
 
-BE-16: the assistant answers only from the database. A provider is used only to classify a question that
-matched no keyword into one of the assistant's topics; its own words are never shown to the visitor.
-Nothing about the person asking is sent: only the question text."""
+BE-16: the assistant answers only from the database. A provider classifies a question that matched no keyword
+into one of the assistant's topics; its classification text is never shown to the visitor.
+BE-23: when the question fits no topic, a provider may write the answer from DCAB's facts (database rows) only,
+or reply NO_ANSWER. Nothing about the person asking is sent: only the question text and DCAB's public facts."""
 import json
 import logging
 import re
@@ -175,6 +176,44 @@ def ask_provider(p: dict, facts: str, question: str) -> str | None:
 # --- classification with failover ------------------------------------------------------------------------------------
 
 JSON_OBJECT = re.compile(r"\{.*?\}", re.S)
+
+NO_ANSWER = "NO_ANSWER"
+ANSWER = """You are the website assistant of the Data Center Association of Bangladesh (DCAB).
+Answer the visitor's question using ONLY the DCAB facts below. Rules:
+- Never invent or guess fees, dates, names, numbers, rules or links that are not in the facts.
+- At most 150 words, plain text (no Markdown, no tables), friendly and clear.
+- {language}
+- If the facts do not contain the answer, reply with exactly NO_ANSWER and nothing else.
+
+DCAB facts:
+{facts}"""
+LANGUAGE = {"en": "Reply in English.", "bn": "Reply in Bangla (Bengali script).",
+            None: "Reply in the language of the question (English or Bangla)."}
+
+
+def usable_answer(reply: str | None) -> str | None:
+    """BE-23: the provider's answer text, or None for NO_ANSWER, empty or JSON-looking replies."""
+    t = (reply or "").strip()
+    if not t or NO_ANSWER in t.upper().replace(" ", "_") or t.startswith(("{", "[")) or JSON_OBJECT.fullmatch(t):
+        return None
+    return t[:1500]
+
+
+def answer_from_facts(db, question: str, facts: str, lang: str | None) -> dict | None:
+    """BE-23: the first provider (failover order) that writes a usable answer from the facts.
+    Returns {"answer", "provider"} or None (off, no key, NO_ANSWER, or every provider failed)."""
+    system = ANSWER.format(language=LANGUAGE.get(lang, LANGUAGE[None]), facts=facts)
+    for p in providers(db):
+        reply = call(p, system, question, 600)
+        if reply is not None and NO_ANSWER in reply.strip().upper().replace(" ", "_"):
+            log.info("llm no answer", extra={"provider": p["name"]})
+            return None  # the facts do not answer it: another provider has the same facts
+        text_ = usable_answer(reply)
+        if text_:
+            log.info("llm answered", extra={"provider": p["name"]})
+            return {"answer": text_, "provider": p["name"]}
+        log.info("llm failover", extra={"provider": p["name"]})
+    return None
 
 
 def parse_route(reply: str | None, topics: dict[str, str]) -> dict | None:

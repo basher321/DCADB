@@ -4,7 +4,8 @@ Topics: leadership, committees, membership types and fees, member directory, how
 training, publications and partners; BE-19 adds the website's own information: about pages, news and
 notices, the partner organizations (CAB, BITPFC) and contact details. Each builder returns the plain-text answer and UI blocks (text,
 cards, actions) made from the same rows. No model writes any of this text; an AI provider may only pick
-which topic a question is about (llm_service.classify)."""
+which topic a question is about (llm_service.classify). BE-23: facts() joins these answers for the AI-written
+answer to a question that fits no topic."""
 import re
 import unicodedata
 
@@ -391,6 +392,20 @@ BUILDERS = {"leadership": leadership, "committees": committees, "fees": fees, "a
 
 def answer(db: Session, topic: str, base: str, query: str = "") -> tuple[str, list]:
     return BUILDERS[topic](db, base, query)
+
+
+FACT_TOPICS = ("about", "leadership", "committees", "fees", "apply", "events", "training", "publications",
+               "partners", "organizations", "news", "contact", "directory")
+MAX_FACTS = 12000
+
+
+def facts(db: Session, base: str) -> str:
+    """BE-23: DCAB's facts for the AI-written answer: each topic's plain-text answer from the database."""
+    parts = []
+    for t in FACT_TOPICS:
+        out, _ = BUILDERS[t](db, base, "")
+        parts.append(f"[{label(t)}] {out[:1500]}")
+    return "\n".join(parts)[:MAX_FACTS]
 
 
 def topic_of_label(name: str | None) -> str | None:
