@@ -6,7 +6,7 @@ import { Lightbox } from "./lightbox";
 
 const Photo = ({ p }: { p: Leader }) => (
   <div className="ld-ph">
-    {p.img ? <img src={p.img} alt={p.empty ? "" : p.name} /> : <span>{initials(p.name)}</span>}
+    {p.img ? <img loading="lazy" decoding="async" src={p.img} alt={p.empty ? "" : p.name} /> : <span>{initials(p.name)}</span>}
   </div>
 );
 

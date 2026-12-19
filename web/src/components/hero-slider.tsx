@@ -91,7 +91,7 @@ export function HeroSlider({ slides: given }: { slides?: Slide[] }) {
             s.type === "video" ? (
               <video src={s.src} poster={s.poster} muted playsInline preload="metadata" />
             ) : (
-              <img src={s.src} alt={`Slide ${i + 1}`} draggable={false} />
+              <img fetchPriority={i === 0 ? "high" : "low"} src={s.src} alt={`Slide ${i + 1}`} draggable={false} />
             );
           return (
             <article

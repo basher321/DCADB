@@ -29,7 +29,7 @@ export function Footer({ logo = "/logo-white.png", settings = {} }: { logo?: str
           <div className="ft-g">
             <div className="ft-brand">
               <Link className="logo" href="/" aria-label="Bangladesh Data Center Association — Home">
-                <img src={logo} alt="Bangladesh Data Center Association" />
+                <img loading="lazy" decoding="async" src={logo} alt="Bangladesh Data Center Association" />
               </Link>
               <p>
                 <b style={{ color: "#fff" }}>Data Center Association Bangladesh</b>

@@ -78,11 +78,11 @@ const PRO_B: Look = { skin: "#b97d57", hair: "#3a281c", long: true };
 const People = ({ tile, list, image, slots }: { tile: string; list: [Look, boolean][]; image?: string | null; slots?: (string | null | undefined)[] }) => (
   <span className="sb-people">
     {image ? (
-      <img src={image} alt="" width={44} height={44} />
+      <img loading="lazy" decoding="async" src={image} alt="" width={44} height={44} />
     ) : (
       list.map(([look, suit], i) =>
         slots?.[i] ? (
-          <img key={i} src={slots[i] as string} alt="" width={44} height={44} />
+          <img key={i} loading="lazy" decoding="async" src={slots[i] as string} alt="" width={44} height={44} />
         ) : (
           <Person key={i} id={`sbp-${tile}-${i}`} suit={suit} {...look} />
         ),

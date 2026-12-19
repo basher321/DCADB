@@ -5,6 +5,7 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { PortalSection } from "@/components/sections";
 import { Toast } from "@/components/toast";
+import { API_URL } from "@/lib/api";
 import { abs, getSettings, str } from "@/lib/live";
 import "./globals.css";
 
@@ -30,6 +31,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en" className={`${bricolage.variable} ${hind.variable}`}>
       <head>
+        <link rel="preconnect" href={API_URL} />
         {favicon && <link rel="icon" href={favicon} />}
         {colours.length > 0 && <style>{`:root{${colours.join(";")}}`}</style>}
       </head>

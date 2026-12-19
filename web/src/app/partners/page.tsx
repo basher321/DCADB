@@ -12,7 +12,7 @@ export default async function Partners() {
       {partners.length ? (
         <div className="grid g4">
           {partners.map((p) => {
-            const inner = p.logo_url ? <img src={abs(p.logo_url)!} alt={p.name} style={{ maxHeight: 64, margin: "0 auto" }} /> : p.name;
+            const inner = p.logo_url ? <img loading="lazy" decoding="async" src={abs(p.logo_url)!} alt={p.name} style={{ maxHeight: 64, margin: "0 auto" }} /> : p.name;
             return (
               <div className="card sm" key={p.name} style={{ textAlign: "center", fontWeight: 800, fontSize: 18, color: "var(--navy)" }}>
                 {p.website_url ? (
