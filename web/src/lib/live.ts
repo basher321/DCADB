@@ -141,7 +141,7 @@ const POSITION_ORDER: [string, string][] = [
   ["vice_president", "Vice President"],
   ["vice_president_general_secretary", "Vice President & General Secretary"],
   ["director", "Director"],
-  ["head_regulatory_compliance", "Head of Regulatory and Compliance"],
+  ["head_regulatory_compliance", "Regulatory and Compliance"],
   ["adviser", "Advisor"],
   ["general_secretary", "General Secretary"],
   ["joint_secretary", "Joint Secretary"],

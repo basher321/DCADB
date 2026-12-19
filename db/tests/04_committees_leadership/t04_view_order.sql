@@ -24,7 +24,7 @@ BEGIN
   FROM dcab.committee_public_v WHERE committee_slug = 't04-sub';
   want := '1:Founder & President:Founder Z|2:Sr. Vice President:Senior S|3:Vice President:Vice V|'
        || '4:Vice President & General Secretary:VPGS Q|'
-       || '5:Director:Director D|6:Head of Regulatory and Compliance:Head H|7:Advisor:Adviser A|'
+       || '5:Director:Director D|6:Regulatory and Compliance:Head H|7:Advisor:Adviser A|'
        || '8:General Secretary:General G|9:Joint Secretary:Joint J|10:Treasurer:Treasurer T|'
        || '11:Executive Member:Exec E|12:Founding Members:Founding F|13:Digital Marketing:Digital M|'
        || '14:Lifetime General Member:Lifetime L|15:Convener:Convener P|'
